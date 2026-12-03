@@ -145,8 +145,8 @@ the build if it is really just an extra write.
 > **Key rules:**
 >
 > - Shared skills in `.agents/skills/` must NOT contain platform-specific references (no `--platform codex`, no `codex exec`)
-> - Agent TOML format: `name` + `description` + `developer_instructions` + optional `sandbox_mode` (NOT `[sandbox_read_only]` + `prompt`)
-> - Codex hooks require `features.hooks = true` in user config (Codex 0.129+; older versions accept legacy `codex_hooks = true`); 0.129+ also gates per-hook activation behind a one-time `/hooks` TUI review
+> - Agent TOML format: `name` + `description` + `developer_instructions` + legacy `sandbox_mode`. Codex CLI 0.172 inherits permissions from the parent session.
+> - Codex CLI 0.172 enables hooks by default. Trust the project and review its hooks in `/hooks`. On older releases, use `codex features list` to check the hook flag.
 > - Platform detection uses `.codex/` only — `.agents/skills/` alone does NOT trigger codex detection
 > - `configDir` is `".codex"`, with `supportsAgentSkills: true` to auto-include `.agents/skills` in managed paths
 >
@@ -846,7 +846,7 @@ For Pi Agent:
 | Startup context                    | `before_agent_start` builds compact SessionStart-equivalent context (`<session-context>`, adaptive `<first-reply-notice>`, `<session-overview>`, `<trellis-workflow>`, `<ready>`) once per context key, memoizes it, and contributes the identical bytes to `systemPrompt` on every turn |
 | Per-agent-invocation context       | `before_agent_start.systemPrompt` carries a per-context-key snapshot of task context (PRD + jsonl) taken on first use; later on-disk task changes are delivered through `before_agent_start.message` as `<trellis-task-context-update>` persisted messages           |
 | Per-Bash-tool session identity     | `tool_call` extension event; mutates `event.input.command` in place via `injectTrellisContextIntoBash()` to prefix `export TRELLIS_CONTEXT_ID=<context-key>;`                                                                                                         |
-| Sub-agent dispatch                 | custom `trellis_subagent` tool with `promptSnippet`/`promptGuidelines = SUBAGENT_DISPATCH_PROTOCOL`; resolves the Pi CLI JS entrypoint when possible, runs `--mode text -p --no-session`, sends the delegated prompt through stdin, and forwards `TRELLIS_CONTEXT_ID` |
+| Sub-agent dispatch                 | custom `trellis_subagent` tool with `promptSnippet`/`promptGuidelines = SUBAGENT_DISPATCH_PROTOCOL`; resolves the Pi CLI JS entrypoint when possible, runs `--mode json -p --no-session`, sends the delegated prompt through stdin, and forwards `TRELLIS_CONTEXT_ID` |
 
 The compact model-visible context injection point is `before_agent_start.message`; it uses `TurnContextCache` so the same request path does not re-spawn the default `get_context.py` session-context call unnecessarily. Pi does not register a Trellis `input` handler for runtime context injection, so user text is not rewritten. The existing Pi `context` event may establish the context key, but it must not append Trellis runtime messages because request-local messages are not persisted and can break provider prefix cache. See "Class-3 injection points (Pi extension)" below the modes table for the runtime contract.
 
@@ -950,7 +950,7 @@ Nested launch:
 ```typescript
 spawn(
   invocation.command,
-  [...invocation.argsPrefix, "--mode", "text", "-p", "--no-session"],
+  [...invocation.argsPrefix, "--mode", "json", "-p", "--no-session"],
   {
     cwd: projectRoot,
     env: { ...process.env, TRELLIS_CONTEXT_ID: contextKey },
@@ -964,11 +964,12 @@ spawn(
 
 | Field / Env         | Contract                                                                                                                                                                                                             |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `TRELLIS_PI_CLI_JS` | Optional absolute or relative path to `@mariozechner/pi-coding-agent/dist/cli.js`; if set, it is authoritative                                                                                                       |
+| `TRELLIS_PI_CLI_JS` | Optional path to a Pi CLI JavaScript entrypoint. When set, this path takes priority.                                                                                                       |
 | `command`           | `process.execPath` when a CLI JS entrypoint is resolved; otherwise `"pi"` fallback                                                                                                                                   |
 | `argsPrefix`        | `[cliJs]` for resolved JS entrypoint; `[]` for fallback                                                                                                                                                              |
 | Prompt transport    | Write delegated prompt to `child.stdin`, never as a positional argv prompt                                                                                                                                           |
-| Output mode         | Use `--mode text`; keep final-output formatter tolerant of structured or diagnostic output                                                                                                                           |
+| Project trust       | Pass the session trust decision to a child in the same directory. Never extend approval to another directory. |
+| Output mode         | Use `--mode json`. Wait for settlement or process exit on older versions. Report child errors even on exit code 0.                                                                                                                           |
 | Context             | Forward `TRELLIS_CONTEXT_ID` into the child env when available                                                                                                                                                       |
 | Agent config        | Parse `model`, `thinking`, and `fallbackModels` from `.pi/agents/*.md` frontmatter                                                                                                                                   |
 | Per-call overrides  | `trellis_subagent` tool input may override frontmatter with `model` and `thinking`                                                                                                                                   |
@@ -979,7 +980,7 @@ spawn(
 Candidate JS entrypoint lookup should cover:
 
 ```text
-process.argv entries ending in pi-coding-agent/dist/cli.js
+real path of process.argv[1] ending in pi-coding-agent/dist/bundle/cli.js or pi-coding-agent/dist/cli.js
 npm_config_prefix / NPM_CONFIG_PREFIX
 APPDATA/npm
 PATH entries, their parent directories, and parent/lib variants
@@ -989,13 +990,13 @@ PATH entries, their parent directories, and parent/lib variants
 
 | Condition                                      | Behavior                                                                             |
 | ---------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `TRELLIS_PI_CLI_JS` points to an existing file | Launch with `process.execPath` and `[cliJs, "--mode", "text", "-p", "--no-session"]` |
+| `TRELLIS_PI_CLI_JS` points to an existing file | Launch with `process.execPath` and `[cliJs, "--mode", "json", "-p", "--no-session"]` |
 | `TRELLIS_PI_CLI_JS` points to a missing file   | Reject with an error naming `TRELLIS_PI_CLI_JS` and the resolved missing path        |
 | A candidate CLI JS entrypoint exists           | Launch with `process.execPath` and the candidate path                                |
-| No candidate CLI JS entrypoint exists          | Fall back to `spawn("pi", ["--mode", "text", "-p", "--no-session"])`                 |
-| `AbortSignal` is already aborted               | Reject before spawning                                                               |
-| `AbortSignal` fires after spawn                | Kill the child and reject with `pi subagent cancelled`                               |
-| Child exits non-zero                           | Reject with stderr, else stdout, else an exit-code message                           |
+| No candidate CLI JS entrypoint exists          | Fall back to `spawn("pi", ["--mode", "json", "-p", "--no-session"])`                 |
+| `AbortSignal` is already aborted               | Return a cancelled result before starting the child                                                               |
+| `AbortSignal` fires after spawn                | Signal the child and return a cancelled result                               |
+| Child exits non-zero                           | Return the assistant error, diagnostics, or an exit-code message                           |
 | stdout/stderr exceed limits                    | Keep the most recent bytes and prefix output with a truncation notice                |
 
 ### 5. Good / Base / Bad Cases
@@ -1006,7 +1007,7 @@ Good:
 const invocation = resolvePiInvocation();
 const child = spawn(
   invocation.command,
-  [...invocation.argsPrefix, "--mode", "text", "-p", "--no-session"],
+  [...invocation.argsPrefix, "--mode", "json", "-p", "--no-session"],
   { stdio: ["pipe", "pipe", "pipe"] },
 );
 child.stdin?.end(prompt);
@@ -1057,7 +1058,7 @@ This depends on direct executable lookup for `pi` and uses argv for an unbounded
 const invocation = resolvePiInvocation();
 const child = spawn(
   invocation.command,
-  [...invocation.argsPrefix, "--mode", "text", "-p", "--no-session"],
+  [...invocation.argsPrefix, "--mode", "json", "-p", "--no-session"],
   { stdio: ["pipe", "pipe", "pipe"], windowsHide: true },
 );
 
@@ -2050,7 +2051,7 @@ The same rule applies to every other hook that's positioned as "repeated reminde
 | Droid (Factory) | `UserPromptSubmit`                                                                                    | `.factory/settings.json`                                                                                           | Auto                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | Gemini CLI      | `UserPromptSubmit`                                                                                    | `.gemini/settings.json`                                                                                            | Auto                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | Copilot CLI     | `userPromptSubmitted` (camelCase)                                                                     | `.github/copilot/hooks.json`                                                                                       | `bash` + `powershell` dual field                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| Codex           | `UserPromptSubmit`                                                                                    | `.codex/hooks.json`                                                                                                | **Requires `features.hooks = true` in user's `~/.codex/config.toml` (Codex 0.129+; legacy: `codex_hooks = true`).** Codex 0.129+ also requires running `/hooks` once to approve the installed hook before it activates — until approved, hooks never fire (the trellis-bootstrap fallback in inject-workflow-state.py covers the gap by directing the AI to read `trellis-start` skill manually)                                                                                                                                                                                                                                                                                                                                                                                        |
+| Codex           | `UserPromptSubmit`                                                                                    | `.codex/hooks.json`                                                                                                | Codex CLI 0.172 enables hooks by default. Trust the project and use `/hooks` to review the installed hooks. On older versions, inspect `codex features list`.                                                                                                                                                                                                                                                                                                                                                                                        |
 | OpenCode        | `chat.message` (Bun plugin)                                                                           | `plugins/inject-workflow-state.js`                                                                                 | Equivalent JS implementation                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | Kiro            | CLI: `userPromptSubmit` (main `trellis` agent JSON) · IDE: `promptSubmit` (`.kiro/hooks/*.kiro.hook`) | CLI: `.kiro/agents/trellis.json` `hooks` · IDE: `.kiro/hooks/trellis-workflow-state.kiro.hook` (`then.runCommand`) | Plain stdout (NOT the `hookSpecificOutput` JSON envelope) — Kiro adds a hook's raw stdout to conversation context. `inject-workflow-state.py` has a `platform == "kiro"` branch (detected via `KIRO_PROJECT_DIR` env or `.kiro` script path) that prints the bare breadcrumb. **Activation:** CLI users must make `trellis` the active agent (`kiro-cli settings chat.defaultAgent trellis` or `/agent swap trellis`) — Kiro defaults to built-in `kiro_default`. **Real-machine note:** the plain-stdout→context contract (and whether IDE `runCommand` stdout is injected vs only `askAgent`) is per official docs, pending Kiro hardware verification; fallback is `askAgent` + static steering. Sub-agent context injection unchanged via `agentSpawn → inject-subagent-context.py` |
 | Trae IDE        | `UserPromptSubmit`                                                                                    | `.trae/hooks.json`                                                                                                 | Auto; shared Python hook written under `.trae/hooks/inject-workflow-state.py`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |

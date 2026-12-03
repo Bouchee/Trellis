@@ -203,7 +203,7 @@ See [Filesystem Safety § Destructive-op ownership / backup gate](./filesystem-s
 - **Touch any file outside `.template-hashes.json`.** User-added scripts inside `.claude/hooks/`, custom commands inside `.cursor/commands/`, project-local agents the user defined themselves — all preserved. Test `#7` in `test/commands/uninstall.integration.test.ts` covers this.
 - **Mutate user-authored sections of structured config.** Scrubbers strip *only* trellis-emitted entries. Other deps in `package.json`, other event hooks in `settings.json`, custom `[features]` table entries in `config.toml` — all preserved. Test `#8` covers this for `.claude/settings.json`.
 - **Touch git history.** No `git add`, no `git commit`, no `git rm`. The user is expected to commit the post-uninstall state themselves. (Same convention as `update`.)
-- **Touch `~/.codex/config.toml` or any other user-level config.** Codex's hook activation flag (`features.hooks = true`) lives in the user's home config; we never edit that. We do remove the project-local `.codex/config.toml`, which only contains `project_doc_fallback_filenames` + a comment block.
+- **Touch `~/.codex/config.toml` or any other user-level config.** The uninstall command removes Trellis entries from the project-local `.codex/config.toml`. It preserves user settings and comments.
 - **Reverse migrations.** If a user originally installed v0.4 and migrated to v0.5, `uninstall` removes the v0.5-shape files (whatever the current manifest contains). It does not reconstruct any v0.4 files.
 
 ### Best-effort cleanup
@@ -265,9 +265,7 @@ If a user wants to remove just one platform's files, the path is `trellis update
 
 **Symptom**: User uninstalls Trellis but `~/.codex/config.toml` still has `[features]\nhooks = true`.
 
-**Cause**: That flag is in the **user-level** Codex config, not project-local. Trellis never wrote to it (the README+the project `.codex/config.toml` comment block instruct the user to add it manually). `uninstall` therefore does not remove it.
-
-**Fix**: Document this in the future — add a closing reminder to the green summary if Codex was one of the configured platforms. Currently silent.
+The flag belongs to the user. Trellis preserves it during installation and removal. Codex CLI 0.172 enables hooks by default.
 
 ### 6. Hooks-JSON command-string matching is structural, not substring
 

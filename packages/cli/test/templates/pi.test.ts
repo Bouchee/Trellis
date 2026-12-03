@@ -40,6 +40,7 @@ interface RegisteredPiTool {
     onUpdate?: (result: unknown) => void,
     ctx?: {
       cwd?: string;
+      isProjectTrusted?: () => boolean;
       model?: { provider?: string; id?: string };
       sessionManager?: { getSessionId?: () => string };
     },
@@ -47,6 +48,8 @@ interface RegisteredPiTool {
 }
 
 interface PiExtensionInternals {
+  newRun: (id: string, agent: string, prompt: string) => { status: string; errorMessage?: string };
+  applyEvent: (state: ReturnType<PiExtensionInternals["newRun"]>, event: Record<string, unknown>) => boolean;
   normalizeAgent: (agent: string | undefined) => string;
   isTrellisAgent: (root: string, agent: string) => boolean;
   parseAgentFM: (content: string) => AgentConfig;
@@ -138,6 +141,8 @@ function loadExtensionInternals(
   const source = `${getExtensionTemplate()}
 
 export {
+  newRun,
+  applyEvent,
   normalizeAgent,
   isTrellisAgent,
   parseAgentFM,
@@ -922,7 +927,12 @@ fallbackModels:
     expect(contextModelRef({ model: { id: "gpt-5.6-sol" } })).toBeUndefined();
   });
 
-  it("passes the invoking Pi model to the spawned child process", async () => {
+  it.each([
+    { trusted: true, subdir: ".", flags: ["--approve"] },
+    { trusted: false, subdir: ".", flags: ["--no-approve"] },
+    { trusted: true, subdir: ".pi", flags: [] },
+    { trusted: undefined, subdir: ".", flags: [] },
+  ])("passes the invoking model and scoped trust ($trusted, $subdir) to Pi", async ({ trusted, subdir, flags }) => {
     const hostRoot = createMinimalTrellisRoot();
     const sessionRoot = createMinimalTrellisRoot();
     const agentDir = join(sessionRoot, ".pi", "agents");
@@ -966,7 +976,8 @@ fallbackModels:
         undefined,
         undefined,
         {
-          cwd: sessionRoot,
+          cwd: join(sessionRoot, subdir),
+          isProjectTrusted: trusted === undefined ? undefined : () => trusted,
           model: { provider: "openai-proxy", id: "gpt-5.6-sol" },
         },
       );
@@ -980,6 +991,7 @@ fallbackModels:
         "json",
         "-p",
         "--no-session",
+        ...flags,
         "--model",
         "openai-proxy/gpt-5.6-sol:xhigh",
       ]);
@@ -987,6 +999,29 @@ fallbackModels:
       rmSync(hostRoot, { recursive: true, force: true });
       rmSync(sessionRoot, { recursive: true, force: true });
     }
+  });
+
+  it("keeps a retry open and uses the final Pi settlement", () => {
+    const { newRun, applyEvent } = loadExtensionInternals();
+    const state = newRun("retry", "trellis-check", "probe");
+    const assistant = (fields: Record<string, unknown>) =>
+      applyEvent(state, { type: "message_end", message: { role: "assistant", ...fields } });
+    applyEvent(state, { type: "agent_start" });
+    assistant({ stopReason: "error", errorMessage: "overloaded" });
+    applyEvent(state, { type: "agent_end", willRetry: true });
+    expect(state.status).toBe("running");
+    applyEvent(state, { type: "agent_start" });
+    assistant({ stopReason: "stop" });
+    applyEvent(state, { type: "agent_end", willRetry: false });
+    expect(state.status).toBe("running");
+    applyEvent(state, { type: "agent_settled", aborted: false });
+    expect(state.status).toBe("succeeded");
+    expect(state.errorMessage).toBeUndefined();
+    assistant({ stopReason: "error", errorMessage: "invalid request" });
+    applyEvent(state, { type: "agent_settled", aborted: false });
+    expect(state.status).toBe("failed");
+    applyEvent(state, { type: "agent_settled", aborted: true });
+    expect(state.status).toBe("cancelled");
   });
 
   it("cmdHasTrellisCtx detects already-prefixed bash commands", () => {

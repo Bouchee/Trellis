@@ -856,6 +856,11 @@ def main():
     context_key = _resolve_context_key(trellis_dir, hook_input)
     _persist_context_key_for_bash(context_key)
 
+    platform = _detect_platform(hook_input)
+    if platform == "droid" and hook_input.get("calling_session_id"):
+        # Task children receive their instructions from the parent PreToolUse hook.
+        return
+
     # Load config for scope filtering and legacy detection
     is_mono, packages, scope_config, task_pkg, default_pkg = _load_trellis_config(
         trellis_dir,
@@ -920,11 +925,10 @@ Context loaded. Follow <task-status>. Load workflow/spec/task details only when 
     # Kiro (CLI trellis agent agentSpawn) adds a hook's stdout directly to the
     # conversation context — no JSON envelope. Emit the bare overview text.
     # Conditionally isolated: all other platforms keep the JSON path below.
-    if _detect_platform(hook_input) == "kiro":
+    if platform == "kiro":
         print(context_text, flush=True)
         return
 
-    platform = _detect_platform(hook_input)
     result: dict[str, object] = {
         # Claude Code / Qoder / CodeBuddy / Droid / Gemini / Copilot / Trae /
         # ZCode format.

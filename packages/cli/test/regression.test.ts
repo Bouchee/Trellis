@@ -4523,6 +4523,22 @@ print(json.dumps({
     );
   });
 
+  it("Droid sends the SessionStart overview only to the parent while keeping the child shell identity", () => {
+    setupTaskRepo();
+    const script = path.join(".factory", "hooks", "session-start.py");
+    const envFile = path.join(tmpDir, "child-env.sh");
+    writeProjectFile(script, expectTemplateContent(claudeSessionStart, "shared session-start"));
+    const event = {
+      cwd: tmpDir,
+      session_id: "parent",
+      hook_event_name: "SessionStart",
+    };
+    expect(runPython(script, JSON.stringify(event))).toContain("<first-reply-notice>");
+    const child = { ...event, session_id: "child", calling_session_id: "parent" };
+    expect(runPython(script, JSON.stringify(child), { CLAUDE_ENV_FILE: envFile })).toBe("");
+    expect(fs.readFileSync(envFile, "utf-8")).toContain("TRELLIS_CONTEXT_ID=droid_child");
+  });
+
   it("[session-current-task] Claude SessionStart persists TRELLIS_CONTEXT_ID for Bash commands", () => {
     setupTaskRepo();
     const sessionStartScript = getSharedHookScripts().find(
@@ -10287,11 +10303,11 @@ describe("regression: research agent persists findings to task dir", () => {
   const repoRoot = path.resolve(__dirname2, "../../..");
 
   for (const rel of markdownPlatforms) {
-    it(`[${rel}] has Write tool and persist instruction`, () => {
+    const writeTool = rel.includes("/droid/") ? "Create" : "Write";
+    it(`[${rel}] has ${writeTool} tool and persist instruction`, () => {
       const content = fs.readFileSync(path.join(repoRoot, rel), "utf-8");
-      // Frontmatter tool list must include Write (capitalized form)
       const fm = content.split("---\n")[1] ?? "";
-      expect(fm).toMatch(/tools:\s*[^\n]*\bWrite\b/);
+      expect(fm).toMatch(new RegExp(`^tools:[^\\n]*\\b${writeTool}\\b`, "m"));
       // Body must reference persist target
       expect(content).toContain("{TASK_DIR}/research/");
       expect(content).toMatch(/PERSIST|[Pp]ersist/);

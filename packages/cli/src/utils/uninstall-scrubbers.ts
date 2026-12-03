@@ -356,6 +356,13 @@ export function scrubCodexConfigToml(content: string): ScrubResult {
     "codex_hooks = true",
     "Without this flag, hooks.json is ignored and Trellis context won't",
     "be injected into Codex sessions.",
+    "Codex hooks (`hooks.json` in this directory) only fire when the user",
+    "has enabled them in their USER-level config: `[features].hooks = true`",
+    "in ~/.codex/config.toml (Codex 0.129+; legacy name: `codex_hooks = true`,",
+    "still works but emits a deprecation warning on 0.129+). Project-level",
+    "config.toml cannot set feature flags; they must be user-level.",
+    "Codex 0.129+ additionally gates each installed hook behind a one-time",
+    "`/hooks` TUI review; until the user approves it, the hook stays inactive.",
   ];
 
   const currentTemplateCommentMarkers = getCodexConfigTemplate()

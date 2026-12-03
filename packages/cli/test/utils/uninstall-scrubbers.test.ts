@@ -527,6 +527,19 @@ project_doc_fallback_filenames = ["AGENTS.md"]
 # be injected into Codex sessions.
 `;
 
+  it("removes the 0.6.17 hook instructions and preserves user comments", () => {
+    const config = `# Codex hooks (\`hooks.json\` in this directory) only fire when the user
+# has enabled them in their USER-level config: \`[features].hooks = true\`
+# in ~/.codex/config.toml (Codex 0.129+; legacy name: \`codex_hooks = true\`,
+# still works but emits a deprecation warning on 0.129+). Project-level
+# config.toml cannot set feature flags; they must be user-level.
+# Codex 0.129+ additionally gates each installed hook behind a one-time
+# \`/hooks\` TUI review; until the user approves it, the hook stays inactive.
+# Project owner
+`;
+    expect(scrubCodexConfigToml(config).content.trim()).toBe("# Project owner");
+  });
+
   it("removes the entire trellis-shipped file and reports fullyEmpty", () => {
     const { content, fullyEmpty } = scrubCodexConfigToml(TEMPLATE);
     expect(fullyEmpty).toBe(true);

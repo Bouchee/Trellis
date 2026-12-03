@@ -347,6 +347,8 @@ Pull-prelude platforms: codex, gemini, qoder, copilot.
 Extension-backed platforms: pi.
 Hookless: kilo, antigravity, devin.
 
+Droid sends `calling_session_id` when Task starts a child. The child keeps its shell session identity. Only the parent receives the SessionStart workflow overview. The Task PreToolUse hook supplies the child task context.
+
 **Implication**: sub-agent-required guidance must still be propagated through
 `inject-subagent-context` for hook-inject platforms, `buildPullBasedPrelude` for
 pull-prelude platforms, or the Pi extension's prompt builder for
