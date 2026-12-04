@@ -42,7 +42,14 @@ From Step 1 you know the current task and status. Check the task directory:
   ```bash
   {{PYTHON_CMD}} ./.trellis/scripts/get_context.py --mode phase --step 2.1 --platform {{CLI_FLAG}}
   ```
+- **No active task, but user supplied a task ID, slug, or path** → resolve the task directory and check `<task-dir>/task.json` (run `{{PYTHON_CMD}} ./.trellis/scripts/task.py list --json` or read `task.json`). Only when `status` is `in_progress`, bind it with `{{PYTHON_CMD}} ./.trellis/scripts/task.py bind <task-dir>` and verify with `{{PYTHON_CMD}} ./.trellis/scripts/task.py current`. When `status` is `planning`, do **NOT** run `task.py start` (it bypasses 1.4 review); inspect its artifacts directly and stay in Phase 1.
 - **No active task** → classify first. For simple conversation / small task, ask only whether this turn should create a Trellis task. For complex work, ask whether you may create a Trellis task and enter planning. If the user says no, skip Trellis for this session.
+
+Read the header of `design.md` or `implement.md` (use `prd.md` for a lightweight task).
+Look for a standalone header line of the form `Execution method: trellis-poteto-mode (<playbook>)`.
+Accept `prototype`, `feature`, or `prototype -> feature`. Ignore examples in prose, quotes, and code blocks.
+When the header is present, load the skill and the playbook for the current phase.
+Carry its constraints into the step and any sub-agent dispatch. Otherwise follow the normal workflow.
 
 ---
 

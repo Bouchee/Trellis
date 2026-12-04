@@ -282,6 +282,11 @@ Subscribers must understand the difference:
 | `after_finish` | end of `cmd_finish` | **unchanged** — `cmd_finish` only clears the per-session active-task pointer. Status stays whatever it was (typically `"in_progress"`). |
 | `after_archive` | end of `cmd_archive` | `"completed"` (just written, then dir moved to `archive/YYYY-MM/`) |
 
+A successful `task.py start` runs `after_start` even when the task is already in progress.
+To resume it in another session, use `task.py bind <dir>`. Binding requires an
+active task with status `in_progress` and a session identity. It writes only the
+session pointer and leaves task metadata and lifecycle hooks untouched.
+
 **Common mistake**: subscribing to `after_finish` to mark a task "done" in an
 external system (Linear, Jira). `after_finish` means "AI session closed its
 pointer to this task" — the task may resume in a different session. The
