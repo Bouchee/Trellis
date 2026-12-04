@@ -1746,6 +1746,8 @@ describe("configurePlatform", () => {
       ".agents/skills/trellis-poteto-mode/SKILL.md",
     );
     expect(skillMd).toContain("name: trellis-poteto-mode");
+    expect(skillMd).toContain("selected by a routing rule in the active project workflow");
+    expect(skillMd).toContain("requires a user request or an existing task header");
     expect(skillMd).toContain("Execution method: trellis-poteto-mode");
     expect(codexTemplates?.get(".agents/skills/trellis-poteto-mode/playbooks/prototype.md")).toContain("mkdtempSync");
   });
@@ -1784,6 +1786,8 @@ describe("configurePlatform", () => {
       expect(content, `${label} should forbid task.py start on planning tasks`).toContain(
         "do **NOT** run `task.py start`",
       );
+      expect(content).toContain("a request to skip a playbook");
+      expect(content).toContain("With `prototype` alone, resume normal implementation");
       expect(content, `${label} should recover Execution method`).toContain(
         "standalone header line",
       );

@@ -1,11 +1,11 @@
 # Prototype Playbook
 
-Use this playbook in Phase 1 (step 1.2) only when a task opted into `trellis-poteto-mode` has at least two viable implementation approaches with a real design trade-off.
+Use this playbook in Phase 1 (step 1.2) when `prototype` was selected and the task has at least two viable implementation approaches with a real design trade-off.
 
 ## 1. Frame One Decision
 
 1. State the single concrete technical decision to resolve and name the candidate approaches.
-2. If there is no real competing approach, exit prototype mode immediately and move to `playbooks/feature.md` or normal planning.
+2. If existing evidence resolves the choice, record it and return to planning. Use `playbooks/feature.md` only if separately selected.
 
 ## 2. Executor Permission Boundary
 
@@ -37,6 +37,6 @@ Write `{TASK_DIR}/research/<topic>-prototype.md` containing:
 
 ## 5. Return To Trellis Planning
 
-1. Record the chosen design in `design.md` and `implement.md`, noting `Execution method: trellis-poteto-mode (prototype -> feature)` (or `prototype`) and linking the research report.
+1. Link the report and record the chosen approach in the task plan. Keep the `prototype` header unless the task also selected `feature`; in that case use `prototype -> feature`.
 2. Complete Phase 1.4 approval before starting implementation.
 3. Never copy throwaway prototype code directly into production source; re-implement cleanly to project standards in Phase 2.
