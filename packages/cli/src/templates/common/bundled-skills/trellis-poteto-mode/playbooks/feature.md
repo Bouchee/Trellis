@@ -1,6 +1,6 @@
 # Feature Playbook
 
-Use this playbook during Phase 1 design and Phase 2 implement/check for complex features that opted into `trellis-poteto-mode`.
+Use this playbook during Phase 1 design and Phase 2 implement/check when the task selected `feature` or `prototype -> feature`.
 
 ## 1. Define Data Shapes First (`design.md`)
 

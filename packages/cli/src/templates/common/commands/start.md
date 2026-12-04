@@ -48,8 +48,8 @@ From Step 1 you know the current task and status. Check the task directory:
 Read the header of `design.md` or `implement.md` (use `prd.md` for a lightweight task).
 Look for a standalone header line of the form `Execution method: trellis-poteto-mode (<playbook>)`.
 Accept `prototype`, `feature`, or `prototype -> feature`. Ignore examples in prose, quotes, and code blocks.
-When the header is present, load the skill and the playbook for the current phase.
-Carry its constraints into the step and any sub-agent dispatch. Otherwise follow the normal workflow.
+Honor the user's latest selection, including a request to skip a playbook. Record that preference in the plan and update the header and any obsolete playbook entries in the context manifests.
+Load only a selected playbook that applies to this step. With `prototype` alone, resume normal implementation after the comparison. Carry applicable constraints into sub-agent prompts. When no playbook applies, follow the active workflow.
 
 ---
 

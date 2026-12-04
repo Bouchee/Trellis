@@ -1,15 +1,15 @@
 ---
 name: trellis-poteto-mode
-description: "Explicit opt-in only. Load only when the user explicitly requests trellis-poteto-mode (or poteto-mode), or when the active task declares `Execution method: trellis-poteto-mode (<playbook>)` in a standalone header at the top of its planning document. Never auto-trigger on ordinary tasks."
+description: "Run a prototype comparison or plan a complex feature when requested by the user, selected by a routing rule in the active project workflow, or restored from the task’s Execution method header. Ordinary tasks follow the current workflow."
 ---
 
 # Trellis Poteto Mode
 
-**Strict opt-in gate:** Do not trigger or load this skill on ordinary tasks. Use it only when the user explicitly requests `trellis-poteto-mode` (or `poteto-mode`), or when a standalone header at the top of the active task's planning document selects this skill as described under Persistence And Cross-Session Continuity. Ignore examples in prose, quotes, and code blocks.
+Follow an explicit user request first. Otherwise use the playbooks selected by the active project workflow or recorded in the task's standalone `Execution method:` header. Ignore examples in prose, quotes, and code blocks. A workflow without a selection rule (such as `native`) requires a user request or an existing task header. Task complexity alone does not activate this skill.
 
 ## Role Separation
 
-Trellis owns the task lifecycle, phase approvals, context injection, sub-agent dispatch, and git commits. `trellis-poteto-mode` supplies only two opted-in execution playbooks (`prototype` and `feature`) plus this task's `{TASK_DIR}/validation.md` evidence rule.
+Trellis owns the task lifecycle, phase approvals, context injection, sub-agent dispatch, and git commits. `trellis-poteto-mode` supplies only two execution playbooks (`prototype` and `feature`) plus this task's `{TASK_DIR}/validation.md` evidence rule.
 
 This skill works standalone on the Trellis `native` workflow with zero dependency on external workflow templates. Do not assume `native` includes defect-reproduction, shared-contract, or rollback-premise rules. If the project installs an external workflow (such as `pstack-ste`), follow `.trellis/workflow.md` for those rules and do not duplicate them here.
 
@@ -21,17 +21,18 @@ This skill works standalone on the Trellis `native` workflow with zero dependenc
 | Complex feature entering design and implementation needing explicit data shapes and parallelism boundaries | Read `playbooks/feature.md` (Phase 1 design + Phase 2 implement and check) |
 | Defect reproduction, shared-contract verification, or rollback premise checks | Follow the project's active `.trellis/workflow.md` |
 
-Load only the playbook needed for the current phase.
+Select each playbook independently. Load only a selected playbook that applies to the current step. A `prototype` selection ends after the comparison; Phase 2 follows the normal workflow.
 
 ## Persistence And Cross-Session Continuity
 
-1. When opted in, write a header line at the top of `design.md` or `implement.md` (or `prd.md` for lightweight tasks):
+1. Record the selection in a standalone header line at the top of `design.md` or `implement.md` (or `prd.md` for lightweight tasks):
    ```text
    Execution method: trellis-poteto-mode (<playbook>)
    ```
    Use `prototype`, `feature`, or `prototype -> feature` for `<playbook>`, and link any prototype report under `{TASK_DIR}/research/`.
-2. Do not add custom fields to `task.json`.
-3. In Phase 1 step 1.3, register the project's existing playbook file path (for example `.agents/skills/trellis-poteto-mode/playbooks/feature.md` or `.factory/skills/trellis-poteto-mode/playbooks/feature.md`, whichever exists in the project) and any `{TASK_DIR}/research/` prototype report in `implement.jsonl` and `check.jsonl`:
+2. When the user changes a selection, record their preference in the plan, update or remove the header, and remove obsolete playbook entries from the context manifests. Keep any useful research report.
+3. In Phase 1 step 1.3, add the installed feature playbook to `implement.jsonl` and `check.jsonl` only if `feature` was selected. Use the project path, such as `.agents/skills/trellis-poteto-mode/playbooks/feature.md` or `.factory/skills/trellis-poteto-mode/playbooks/feature.md`.
+   Include any prototype report relevant to implementation in both manifests, even when the task used only `prototype`.
    ```bash
    python3 ./.trellis/scripts/task.py add-context <task-dir> implement <path> "<reason>"
    python3 ./.trellis/scripts/task.py add-context <task-dir> check <path> "<reason>"
