@@ -3258,6 +3258,34 @@ describe("regression: current-task path normalization", () => {
     }
   });
 
+  it("task.py bind resumes across sessions without running start hooks or modifying the task", () => {
+    writeTrellisScripts();
+    const task = ".trellis/tasks/12-04-bind";
+    const manifest = path.join(tmpDir, task, "task.json");
+    writeProjectFile(`${task}/task.json`, JSON.stringify({ status: "planning" }));
+    writeProjectFile(".trellis/config.yaml", "hooks:\n  after_start:\n    - \"echo started >> hooks.log\"\n");
+    const run = (session: string, ...args: string[]) =>
+      spawnSync(pythonCmd, [".trellis/scripts/task.py", ...args], {
+        cwd: tmpDir,
+        encoding: "utf-8",
+        env: sessionEnv({ TRELLIS_CONTEXT_ID: session }),
+      });
+
+    expect(run("a", "bind", task).status).toBe(1);
+    expect(run("a", "current").status).toBe(1);
+    expect(run("a", "start", task).status).toBe(0);
+    const started = fs.readFileSync(manifest, "utf-8");
+    expect(JSON.parse(started)).toMatchObject({ status: "in_progress" });
+    for (const session of ["b", "b", "c"]) {
+      expect(run(session, "bind", task).status).toBe(0);
+      expect(run(session, "current").stdout.trim()).toBe(task);
+    }
+    expect(run("a", "current").stdout.trim()).toBe(task);
+    expect(fs.readFileSync(manifest, "utf-8")).toBe(started);
+    expect(fs.readFileSync(path.join(tmpDir, "hooks.log"), "utf-8").trim()).toBe("started");
+    expect(run("", "bind", task).status).toBe(1);
+  });
+
   it("[workflow-state-r7] task.py create then task.py start is idempotent (pointer + status flip)", () => {
     // Finding 6: R7 made cmd_create auto-call set_active_task. cmd_start also
     // calls set_active_task. The second call must not error, and status must
@@ -12421,7 +12449,7 @@ describe("regression: a linked worktree inherits developer identity", () => {
     const bareDir = path.join(tmpDir, "bare.git");
     const bareWt = path.join(tmpDir, "bare-wt");
     git(tmpDir, "clone", "-q", "--bare", mainDir, bareDir);
-    git(bareDir, "worktree", "add", "-q", bareWt, "wt");
+    git(tmpDir, "--git-dir", bareDir, "worktree", "add", "-q", bareWt, "wt");
     writeScripts(bareWt);
 
     const created = createTask(bareWt, "nobody");
@@ -12452,7 +12480,7 @@ describe("regression: a linked worktree inherits developer identity", () => {
     const nestedBare = path.join(outerDir, "nested.git");
     const nestedWt = path.join(tmpDir, "nested-wt");
     git(tmpDir, "clone", "-q", "--bare", mainDir, nestedBare);
-    git(nestedBare, "worktree", "add", "-q", nestedWt, "wt");
+    git(tmpDir, "--git-dir", nestedBare, "worktree", "add", "-q", nestedWt, "wt");
     writeScripts(nestedWt);
 
     const created = createTask(nestedWt, "leak");
