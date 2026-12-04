@@ -22,6 +22,7 @@ import {
 } from "../../src/templates/codex/index.js";
 import {
   getAllHooks as getAllCopilotHooks,
+  getAllPrompts as getAllCopilotPrompts,
   getHooksConfig as getCopilotHooksConfig,
 } from "../../src/templates/copilot/index.js";
 import { getHooksConfig as getCursorHooksConfig } from "../../src/templates/cursor/index.js";
@@ -1793,4 +1794,21 @@ describe("configurePlatform", () => {
       );
     }
   });
+});
+
+it("resumes an unchanged brainstorm without repeating review or granting approval", () => {
+  const outputs = [
+    collectPlatformTemplates("codex")?.get(".agents/skills/trellis-brainstorm/SKILL.md"),
+    collectPlatformTemplates("copilot")?.get(".github/skills/trellis-brainstorm/SKILL.md"),
+    getAllCopilotPrompts().find((prompt) => prompt.name === "brainstorm")?.content,
+  ];
+
+  for (const content of outputs) {
+    expect(content).toBeDefined();
+    expect(content).not.toMatch(/After each user answer, update|rewrite `prd\.md` once/i);
+    expect(content).toContain("Reuse the review of an unchanged plan");
+    expect(content).toContain("wait for the answer without asking again");
+    expect(content).toContain("explicitly approves the latest final planning summary for implementation");
+    expect(content).toContain("request fresh approval for the revised summary");
+  }
 });
