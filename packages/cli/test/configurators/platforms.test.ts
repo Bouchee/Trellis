@@ -1810,5 +1810,9 @@ it("resumes an unchanged brainstorm without repeating review or granting approva
     expect(content).toContain("wait for the answer without asking again");
     expect(content).toContain("explicitly approves the latest final planning summary for implementation");
     expect(content).toContain("request fresh approval for the revised summary");
+    expect(content).toContain("Keep unaffected text verbatim under its original headings and in its original order");
+    expect(content).toContain("apply the PRD convergence pass once to the existing PRD, even with questions pending");
+    expect(content).toContain("Merge repeated facts and remove superseded drafts");
+    expect(content).toContain("Preserve distinct exceptions, unresolved questions, and source links with their anchors");
   }
 });
