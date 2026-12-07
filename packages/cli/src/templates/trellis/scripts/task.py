@@ -9,6 +9,7 @@ Usage:
     python3 task.py validate <dir>              # Validate jsonl files
     python3 task.py list-context <dir>          # List jsonl entries
     python3 task.py start <dir>                 # Set active task, record current branch
+    python3 task.py bind <dir>                  # Resume an in_progress task in this session
     python3 task.py current [--source] [--json] # Show active task
     python3 task.py finish                      # Clear active task
     python3 task.py set-branch <dir> <branch>   # Set git branch
@@ -293,6 +294,32 @@ def cmd_finish(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_bind(args: argparse.Namespace) -> int:
+    """Attach an approved task to this session without starting it again."""
+    repo_root = get_repo_root()
+    task_dir = resolve_task_dir(args.dir, repo_root)
+    if task_dir is None:
+        return 1
+
+    task_json = task_dir / FILE_TASK_JSON
+    data, reason = read_json_checked(task_json)
+    if data is None:
+        problem, hint = describe_json_read_failure(task_json, reason)
+        print(f"Error: {problem}. {hint}", file=sys.stderr)
+        return 1
+    if data.get("status") != "in_progress" or task_dir.parent != get_tasks_dir(repo_root):
+        print("Error: bind requires an active in_progress task.", file=sys.stderr)
+        return 1
+
+    task_path = task_dir.relative_to(repo_root).as_posix()
+    active = set_active_task(task_path, repo_root)
+    if active is None:
+        print("Error: could not bind task. Check session identity and write access to .trellis/.runtime/sessions/.", file=sys.stderr)
+        return 1
+    print(active.task_path)
+    return 0
+
+
 def cmd_current(args: argparse.Namespace) -> int:
     """Show active task."""
     repo_root = get_repo_root()
@@ -535,6 +562,7 @@ Usage:
   python3 task.py validate <dir>                     Validate jsonl files
   python3 task.py list-context <dir>                 List jsonl entries
   python3 task.py start <dir>                        Set active task; records the checked-out branch when unset
+  python3 task.py bind <dir>                         Attach this session to an in_progress task without running start hooks
   python3 task.py current [--source]                 Show active task
   python3 task.py finish                             Clear active task
   python3 task.py set-branch <dir> <branch>          Set git branch
@@ -690,6 +718,9 @@ def main() -> int:
         help="Start even when implement.jsonl / check.jsonl have no curated entries",
     )
 
+    p_bind = subparsers.add_parser("bind", help="Attach this session to an in_progress task")
+    p_bind.add_argument("dir", help="Task directory or name")
+
     # current
     p_current = subparsers.add_parser("current", help="Show active task")
     p_current.add_argument("--source", action="store_true",
@@ -776,6 +807,7 @@ def main() -> int:
         "validate": cmd_validate,
         "list-context": cmd_list_context,
         "start": cmd_start,
+        "bind": cmd_bind,
         "current": cmd_current,
         "finish": cmd_finish,
         "set-branch": cmd_set_branch,
