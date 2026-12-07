@@ -8,91 +8,71 @@
 
 <p align="center">
 <strong>开箱即用的 AI 编码工程化框架</strong><br/>
-<sub>AI 写代码很快，但它每次会话都从零开始理解项目，记不住你的规范，也记不住团队级别的需求。Trellis 会把规范、任务、记忆沉淀进仓库，让任意 Coding Agent 都按你的工程标准来实践。</sub>
+<sub>Trellis 将项目规范、任务计划和会话记录保存在仓库中，便于后续任务和会话复用。</sub>
 </p>
 
 <p align="center">
 <a href="./README.md">English</a> •
-<a href="https://docs.trytrellis.app/zh">文档</a> •
-<a href="https://docs.trytrellis.app/zh/start/install-and-first-task">快速开始</a> •
+<a href="https://docs.trytrellis.app/zh">上游文档</a> •
+<a href="#快速开始">快速开始</a> •
 <a href="https://docs.trytrellis.app/zh/advanced/multi-platform">支持平台</a> •
 <a href="https://docs.trytrellis.app/zh/start/real-world-scenarios">使用场景</a>
 </p>
 
-<p align="center">
-<a href="https://www.npmjs.com/package/@mindfoldhq/trellis"><img src="https://img.shields.io/npm/v/@mindfoldhq/trellis.svg?style=flat-square&color=2563eb" alt="npm version" /></a>
-<a href="https://www.npmjs.com/package/@mindfoldhq/trellis"><img src="https://img.shields.io/npm/dw/@mindfoldhq/trellis?style=flat-square&color=cb3837&label=downloads" alt="npm downloads" /></a>
-<a href="https://github.com/mindfold-ai/Trellis/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-16a34a.svg?style=flat-square" alt="license" /></a>
-<a href="https://github.com/mindfold-ai/Trellis/stargazers"><img src="https://img.shields.io/github/stars/mindfold-ai/Trellis?style=flat-square&color=eab308" alt="stars" /></a>
-<a href="https://docs.trytrellis.app/zh"><img src="https://img.shields.io/badge/docs-trytrellis.app-0f766e?style=flat-square" alt="docs" /></a>
-<a href="https://discord.com/invite/tWcCZ3aRHc"><img src="https://img.shields.io/badge/Discord-Join-5865F2?style=flat-square&logo=discord&logoColor=white" alt="Discord" /></a>
-<a href="https://github.com/mindfold-ai/Trellis/issues"><img src="https://img.shields.io/github/issues/mindfold-ai/Trellis?style=flat-square&color=e67e22" alt="open issues" /></a>
-<a href="https://github.com/mindfold-ai/Trellis/pulls"><img src="https://img.shields.io/github/issues-pr/mindfold-ai/Trellis?style=flat-square&color=9b59b6" alt="open PRs" /></a>
-<a href="https://deepwiki.com/mindfold-ai/Trellis"><img src="https://img.shields.io/badge/Ask-DeepWiki-blue?style=flat-square" alt="Ask DeepWiki" /></a>
-<a href="https://chatgpt.com/?q=Explain+the+project+mindfold-ai/Trellis+on+GitHub"><img src="https://img.shields.io/badge/Ask-ChatGPT-74aa9c?style=flat-square&logo=openai&logoColor=white" alt="Ask ChatGPT" /></a>
-</p>
+## 此 fork 的改动
 
-<p align="center">
-<img src="assets/trellis-demo-zh.gif" alt="Trellis 工作流演示" width="100%">
-</p>
+- **Poteto 规划。** 有多个可行方案时，可指定 `prototype`，在独立目录中对比方案。复杂功能可指定 `feature`，先确定数据、接口和并行分工。工作流包含选择规则时，也可以按任务采用这两种方法。Trellis 将选择写入任务计划，续接时恢复。[规划方法](packages/cli/src/templates/common/bundled-skills/trellis-poteto-mode/SKILL.md)
+- **续接已有任务。** 在新会话中提供任务编号。对处于 `in_progress` 的任务，`task.py bind` 将它关联到当前会话，且不会再次触发 `after_start` hook。[续接规则](packages/cli/src/templates/common/commands/continue.md)
+- **按需修改已评审的计划。** 查询进度时沿用已有 PRD 和评审。局部修订只更新受影响的条款和引用。需求有实质变化时，须重新取得实施批准。用户要求整理多轮规划时，删除废弃草案，保留有效例外、证据和待决问题。[规划规则](packages/cli/src/templates/common/skills/brainstorm.md)
+
+## 快速开始
+
+准备 Node.js 18.17 或更高版本、Python 3.9 或更高版本，以及仓库指定的 pnpm 10.32.1。
+
+```bash
+git clone https://github.com/Bouchee/Trellis.git
+cd Trellis
+git submodule update --init marketplace
+pnpm install --frozen-lockfile
+pnpm build
+TRELLIS_FORK="$(pwd -P)"
+```
+
+在同一终端切换到项目目录。首次初始化时选择实际使用的平台。下例同时选用 Codex、Pi 和 Factory Droid。
+
+```bash
+node "$TRELLIS_FORK/packages/cli/bin/trellis.js" init --codex --pi --droid -u your-name
+```
+
+如果项目已经使用 Trellis，先运行 `node "$TRELLIS_FORK/packages/cli/bin/trellis.js" update --dry-run` 预览变更。核对预览后，去掉 `--dry-run` 再运行同一条命令。
 
 ## 为什么用 Trellis？
 
 | 能力 | 带来的改变 |
 | --- | --- |
-| **自动注入规范** | 将规范沉淀到 `.trellis/spec/` 之后，Trellis 会在每次会话中按当前任务自动按需注入相关上下文，无需反复说明。 |
+| **项目规范** | 将约定存放在 `.trellis/spec/`，按任务提供相关规范。 |
 | **任务驱动工作流** | PRD、实现上下文、审查上下文与任务状态统一存放于 `.trellis/tasks/`，AI 开发过程保持结构化、可追溯。 |
 | **项目记忆** | `.trellis/workspace/` 中的工作日志（journal）会保留上一次会话的脉络，因此每次新会话都能基于真实上下文开始。 |
 | **团队共享标准** | Spec 随仓库一同版本化，个人总结出的规则与流程可以直接成为整个团队的基础设施。 |
 | **多平台复用** | 同一套 Trellis 结构覆盖 22 个 AI coding 平台，无需为每个工具单独搭建工作流。 |
 
-## 前置要求
+## 工作流程
 
-- **Node.js** >= 18
-- **Python** >= 3.9
+1. **规划。** 用 `trellis-brainstorm` 澄清需求并写入 `prd.md`。复杂任务还需设计和实施计划。明确批准当前评审版本后，才开始实现。
+2. **执行。** 按已批准的计划实施并验证。按当前工作流选择主会话直接执行或委派子代理。委派模式使用 `implement.jsonl` 和 `check.jsonl` 提供上下文。
+3. **收尾。** 验证通过后，更新必要的项目规范并提交任务改动。任务完成后使用当前平台的 finish-work 入口归档任务并记录会话。任务未完成时，可在新会话中提供任务编号来续接。
 
-## 快速开始
-
-```bash
-# 1. 安装 Trellis
-npm install -g @mindfoldhq/trellis@latest
-
-# 2. 在仓库中初始化
-trellis init -u your-name
-
-# 3. 或仅初始化你实际使用的平台
-trellis init --cursor --opencode --codex -u your-name
-```
-
-查看 [快速开始](https://docs.trytrellis.app/zh/start/install-and-first-task) 与 [支持平台](https://docs.trytrellis.app/zh/advanced/multi-platform) 指南以了解详细配置步骤。
-
-## 如何使用
-
-使用流程非常简单：
-
-1. **用自然语言描述你的需求。**
-2. **与 AI 一起头脑风暴**，一次只回答一个问题，直到 PRD 足够清晰，然后开始实现。
-3. **交由 AI 自主推进** —— AI 会调用 `trellis-implement` 编写代码，并自动依据 Spec、lint、type-check 与测试进行校验。
-4. **当工作完成或会话上下文接近上限时，输入 `/trellis:finish-work`**。Trellis 会归档任务并更新工作日志。
-
-## 工作原理
-
-Trellis 内部运行一个 4 阶段循环，skill 与子代理均由系统自动调用：
-
-1. **Plan（规划）** —— `trellis-brainstorm` 逐题梳理需求并写入 `prd.md`；涉及资料调研的部分派发给 `trellis-research` 子代理处理。阶段产出为一组精选的 Spec 与研究文件，由 `implement.jsonl` / `check.jsonl` 编排。
-2. **Implement（实现）** —— `trellis-implement` 子代理依据 PRD 编写代码，所需上下文已按 `implement.jsonl` 自动注入，不会执行 git commit。
-3. **Verify（验证）** —— `trellis-check` 子代理基于 diff 对照 Spec 逐项核查，并运行 lint、type-check 与测试，在能力范围内自动修复。
-4. **Finish（收尾）** —— 执行最终检查后，`trellis-update-spec` 将本轮新增的认知沉淀回 `.trellis/spec/`，为下一次会话积累上下文。
+[工作流模板](packages/cli/src/templates/trellis/workflow.md) · [收尾步骤](packages/cli/src/templates/common/commands/finish-work.md)
 
 ## 资源
 
 | 需求 | 链接 |
 | --- | --- |
-| 在仓库中安装 Trellis | [快速开始](https://docs.trytrellis.app/zh/start/install-and-first-task) |
+| 查阅上游安装说明 | [上游快速开始](https://docs.trytrellis.app/zh/start/install-and-first-task) |
 | 了解各平台之间的差异 | [支持平台](https://docs.trytrellis.app/zh/advanced/multi-platform) |
 | 查看实际使用场景 | [真实场景](https://docs.trytrellis.app/zh/start/real-world-scenarios) |
 | 从 Spec 模板起步 | [Spec 模板](https://docs.trytrellis.app/zh/templates/specs-index) |
-| 跟进版本更新 | [更新日志](https://docs.trytrellis.app/zh/changelog) |
+| 查阅上游版本记录 | [更新日志](https://docs.trytrellis.app/zh/changelog) |
 
 ## 常见问题
 
@@ -127,7 +107,7 @@ Trellis 内部运行一个 4 阶段循环，skill 与子代理均由系统自动
 <details>
 <summary><strong>团队协作时是否会频繁产生冲突？</strong></summary>
 
-不会。个人工作区的 journal 按开发者独立维护，共享的 Spec 与任务则进入仓库，可以像其他项目产物一样进行评审与改进。
+工作日志按开发者保存。共享规范与任务随仓库提交，由团队共同评审。
 
 </details>
 
@@ -148,11 +128,7 @@ Trellis 管理的全部项目级表面。请新开一个 agent 会话进行对�
 
 </details>
 
-## Star 历史
-
-[![Star History Chart](https://star-history.dera.page/svg?repos=mindfold-ai/Trellis&type=Date)](https://star-history.dera.page/#mindfold-ai/Trellis&Date)
-
-## 社区与资源
+## 上游社区
 
 - [官方文档](https://docs.trytrellis.app/zh)
 - [GitHub Issues](https://github.com/mindfold-ai/Trellis/issues)
@@ -169,6 +145,6 @@ Trellis 管理的全部项目级表面。请新开一个 agent 会话进行对�
 
 <p align="center">
 <a href="https://github.com/mindfold-ai/Trellis">官方仓库</a> •
-<a href="https://github.com/mindfold-ai/Trellis/blob/main/LICENSE">AGPL-3.0 License</a> •
+<a href="./LICENSE">AGPL-3.0 License</a> •
 由 <a href="https://github.com/mindfold-ai">Mindfold</a> 构建
 </p>
