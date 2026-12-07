@@ -8,91 +8,71 @@
 
 <p align="center">
 <strong>An out-of-the-box engineering framework for AI coding.</strong><br/>
-<sub>AI writes code fast, but every session it starts from scratch — no memory of your project, your conventions, or your team's requirements. Trellis persists specs, tasks, and memory into your repo, so any coding agent works to your engineering standards.</sub>
+<sub>Trellis stores project specs, task plans, and session records in the repository so they can be reused on later tasks and sessions.</sub>
 </p>
 
 <p align="center">
 <a href="./README_CN.md">简体中文</a> •
-<a href="https://docs.trytrellis.app/">Docs</a> •
-<a href="https://docs.trytrellis.app/start/install-and-first-task">Quick Start</a> •
+<a href="https://docs.trytrellis.app/">Upstream Docs</a> •
+<a href="#quick-start">Quick Start</a> •
 <a href="https://docs.trytrellis.app/advanced/multi-platform">Supported Platforms</a> •
 <a href="https://docs.trytrellis.app/start/real-world-scenarios">Use Cases</a>
 </p>
 
-<p align="center">
-<a href="https://www.npmjs.com/package/@mindfoldhq/trellis"><img src="https://img.shields.io/npm/v/@mindfoldhq/trellis.svg?style=flat-square&color=2563eb" alt="npm version" /></a>
-<a href="https://www.npmjs.com/package/@mindfoldhq/trellis"><img src="https://img.shields.io/npm/dw/@mindfoldhq/trellis?style=flat-square&color=cb3837&label=downloads" alt="npm downloads" /></a>
-<a href="https://github.com/mindfold-ai/Trellis/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-16a34a.svg?style=flat-square" alt="license" /></a>
-<a href="https://github.com/mindfold-ai/Trellis/stargazers"><img src="https://img.shields.io/github/stars/mindfold-ai/Trellis?style=flat-square&color=eab308" alt="stars" /></a>
-<a href="https://docs.trytrellis.app/"><img src="https://img.shields.io/badge/docs-trytrellis.app-0f766e?style=flat-square" alt="docs" /></a>
-<a href="https://discord.com/invite/tWcCZ3aRHc"><img src="https://img.shields.io/badge/Discord-Join-5865F2?style=flat-square&logo=discord&logoColor=white" alt="Discord" /></a>
-<a href="https://github.com/mindfold-ai/Trellis/issues"><img src="https://img.shields.io/github/issues/mindfold-ai/Trellis?style=flat-square&color=e67e22" alt="open issues" /></a>
-<a href="https://github.com/mindfold-ai/Trellis/pulls"><img src="https://img.shields.io/github/issues-pr/mindfold-ai/Trellis?style=flat-square&color=9b59b6" alt="open PRs" /></a>
-<a href="https://deepwiki.com/mindfold-ai/Trellis"><img src="https://img.shields.io/badge/Ask-DeepWiki-blue?style=flat-square" alt="Ask DeepWiki" /></a>
-<a href="https://chatgpt.com/?q=Explain+the+project+mindfold-ai/Trellis+on+GitHub"><img src="https://img.shields.io/badge/Ask-ChatGPT-74aa9c?style=flat-square&logo=openai&logoColor=white" alt="Ask ChatGPT" /></a>
-</p>
+## What's in this fork
 
-<p align="center">
-<img src="assets/trellis-demo.gif" alt="Trellis workflow demo" width="100%">
-</p>
+- **Poteto planning.** Ask for `prototype` to compare feasible approaches in isolated directories. Ask for `feature` to plan data, interfaces, and parallel work for a complex change. A workflow with selection rules can also choose either method. Trellis records the selection in the task plan and restores it on resume. [Playbooks](packages/cli/src/templates/common/bundled-skills/trellis-poteto-mode/SKILL.md)
+- **Resume an existing task.** Give Trellis the task ID in a new session. For an `in_progress` task, `task.py bind` attaches it to the session without replaying `after_start` hooks. [Resume behavior](packages/cli/src/templates/common/commands/continue.md)
+- **Keep reviewed plans focused.** A status reply keeps the existing PRD and review. A scoped revision updates only affected clauses and references. Material changes require fresh approval. Ask Trellis to consolidate several rounds of planning to remove obsolete drafts and keep valid exceptions, evidence, and open decisions. [Planning rules](packages/cli/src/templates/common/skills/brainstorm.md)
+
+## Quick Start
+
+Use Node.js 18.17 or later, Python 3.9 or later, and the repository’s pinned pnpm 10.32.1.
+
+```bash
+git clone https://github.com/Bouchee/Trellis.git
+cd Trellis
+git submodule update --init marketplace
+pnpm install --frozen-lockfile
+pnpm build
+TRELLIS_FORK="$(pwd -P)"
+```
+
+In the same shell, switch to your project directory. For a new project, select the hosts you use. This example selects Codex, Pi, and Factory Droid.
+
+```bash
+node "$TRELLIS_FORK/packages/cli/bin/trellis.js" init --codex --pi --droid -u your-name
+```
+
+For a project already using Trellis, preview changes with `node "$TRELLIS_FORK/packages/cli/bin/trellis.js" update --dry-run`. Review the preview, then run the same command without `--dry-run`.
 
 ## Why Trellis?
 
 | Capability | What it changes |
 | --- | --- |
-| **Auto-injected specs** | Write conventions once in `.trellis/spec/`, then let Trellis inject the relevant context into each session instead of repeating yourself. |
+| **Project specs** | Store project conventions in `.trellis/spec/` and provide relevant context for each task. |
 | **Task-centered workflow** | Keep PRDs, implementation context, review context, and task status in `.trellis/tasks/` so AI work stays structured. |
 | **Project memory** | Journals in `.trellis/workspace/` preserve what happened last time, so each new session starts with real context. |
 | **Team-shared standards** | Specs live in the repo, so one person's hard-won workflow or rule can benefit the whole team. |
 | **Multi-platform setup** | Bring the same Trellis structure to 22 AI coding platforms instead of rebuilding your workflow per tool. |
 
-## Prerequisites:
+## Workflow
 
-- **Node.js** >= 18
-- **Python** >= 3.9
+1. **Plan.** Use `trellis-brainstorm` to clarify requirements and write `prd.md`. Complex tasks also need a design and implementation plan. Approve the reviewed plan explicitly before implementation.
+2. **Execute.** Implement and verify the approved plan. Follow the active workflow for inline work or sub-agent dispatch. In dispatch mode, provide context through `implement.jsonl` and `check.jsonl`.
+3. **Finish.** Update any affected project specs and commit the task changes after verification. Use your host's finish-work entry to archive the completed task and record the session. To resume unfinished work, give Trellis the task ID in the new session.
 
-## Quick Start
-
-```bash
-# 1. Install Trellis
-npm install -g @mindfoldhq/trellis@latest
-
-# 2. Initialize in your repo
-trellis init -u your-name
-
-# 3. Or initialize with the platforms you actually use
-trellis init --cursor --opencode --codex -u your-name
-```
-
-See the [Quick Start](https://docs.trytrellis.app/start/install-and-first-task) and [Supported Platforms](https://docs.trytrellis.app/advanced/multi-platform) guides for setup details.
-
-## How to Use
-
-The workflow is simple:
-
-1. **Describe what you want** in natural language.
-2. **Brainstorm** with the AI one question at a time until the PRD is clear, then implementation begins.
-3. **Let it run** — the AI calls Trellis Implement and auto-checks the result against specs, lint, type-check, and tests.
-4. **Type `/trellis:finish-work`** when the work is done or the session context fills up. Trellis archives the task and updates journals.
-
-## How It Works
-
-Trellis runs a 4-phase loop with auto-invoked skills and sub-agents:
-
-1. **Plan** — `trellis-brainstorm` walks through requirements one question at a time and writes `prd.md`. Research-heavy items go to a `trellis-research` sub-agent. The result is curated specs + research files referenced from `implement.jsonl` / `check.jsonl`.
-2. **Implement** — a `trellis-implement` sub-agent writes code from the PRD with the curated context auto-injected, no git commit.
-3. **Verify** — a `trellis-check` sub-agent reviews the diff against specs and runs lint, type-check, and tests, self-fixing where it can.
-4. **Finish** — a final check runs, then `trellis-update-spec` promotes new learnings back into `.trellis/spec/` so the next session starts smarter.
+[Workflow template](packages/cli/src/templates/trellis/workflow.md) · [Finish-work steps](packages/cli/src/templates/common/commands/finish-work.md)
 
 ## Resources
 
 | Need                            | Link                                                                           |
 | ------------------------------- | ------------------------------------------------------------------------------ |
-| Install Trellis in a repo       | [Quick Start](https://docs.trytrellis.app/start/install-and-first-task)        |
+| Install upstream Trellis        | [Upstream Quick Start](https://docs.trytrellis.app/start/install-and-first-task) |
 | Understand platform differences | [Supported Platforms](https://docs.trytrellis.app/advanced/multi-platform)     |
 | See the workflow in practice    | [Real-World Scenarios](https://docs.trytrellis.app/start/real-world-scenarios) |
 | Start from spec templates       | [Spec Templates](https://docs.trytrellis.app/templates/specs-index)            |
-| Track releases                  | [Changelog](https://docs.trytrellis.app/changelog)                             |
+| Track upstream releases         | [Changelog](https://docs.trytrellis.app/changelog)                             |
 
 ## FAQ
 
@@ -150,11 +130,7 @@ writes until the conflict is resolved.
 
 </details>
 
-## Star History
-
-[![Star History Chart](https://star-history.dera.page/svg?repos=mindfold-ai/Trellis&type=Date)](https://star-history.dera.page/#mindfold-ai/Trellis&Date)
-
-## Community & Resources
+## Upstream Community
 
 - [Official Docs](https://docs.trytrellis.app/)
 - [GitHub Issues](https://github.com/mindfold-ai/Trellis/issues)
@@ -163,6 +139,6 @@ writes until the conflict is resolved.
 
 <p align="center">
 <a href="https://github.com/mindfold-ai/Trellis">Official Repository</a> •
-<a href="https://github.com/mindfold-ai/Trellis/blob/main/LICENSE">AGPL-3.0 License</a> •
+<a href="./LICENSE">AGPL-3.0 License</a> •
 Built by <a href="https://github.com/mindfold-ai">Mindfold</a>
 </p>
