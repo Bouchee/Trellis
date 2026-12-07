@@ -6,11 +6,11 @@ description: "Guide requirements discovery for a Trellis task after task-creatio
 
 ## Non-Negotiable Planning Contract
 
-A request to build, implement, fix, refactor, or "go ahead" is not approval to leave planning. Task-creation consent is also not implementation approval.
+Task-creation consent and the initial request to build, fix, or proceed authorize planning only.
 
 For every non-trivial task, the user must respond at least once after the initial request before implementation begins. If no clarification is needed, that response must approve the final planning summary described below.
 
-While any user-owned product, scope, UX, compatibility, risk, or acceptance decision remains unresolved, end the turn with exactly one highest-value question. Do not edit product code, dispatch implementation, or run `task.py start`.
+Resolve user-owned product, scope, UX, compatibility, risk, and acceptance decisions before starting or dispatching implementation.
 
 ## Non-Negotiable Evidence Rule
 
@@ -42,7 +42,13 @@ Use a concise title from the user's request. Both the title and `--description` 
 
 ## Planning Flow
 
-1. Capture the user's request and initial known facts in `prd.md`.
+Resume at the first unfinished step using the task artifacts and conversation. A status request or acknowledgement alone needs only a brief reply. Reuse the review of an unchanged plan.
+
+- For a scoped change to a reviewed plan, edit only the owning clause, affected references, and any superseded approval. Keep unaffected text verbatim under its original headings and in its original order. Follow step 9 for material changes.
+- On an explicit cleanup request, apply the PRD convergence pass once to the existing PRD, even with questions pending. A wording-only cleanup preserves the current approval state. A cleanup request alone keeps the task in its current phase.
+- If a question or approval request is pending, wait for the answer without asking again.
+
+1. For a new task, capture the request and known facts in `prd.md`.
 2. Inspect available evidence before asking questions:
    - code, tests, fixtures, and configs
    - README files, docs, existing specs, and domain notes
@@ -52,18 +58,18 @@ Use a concise title from the user's request. Both the title and `--description` 
    - product intent still needed from the user
    - scope or risk decisions still needed from the user
    - likely out-of-scope items
-4. If a user-owned decision remains, ask the single highest-value question, include your recommendation and trade-off, then stop. Do not perform implementation work in the same turn.
-5. After each user answer, update `prd.md`, recompute the decision inventory, and repeat from step 2.
-6. When no user-owned decision remains, create or update `design.md` and `implement.md` for complex tasks.
-7. Run the requirement convergence gate, then the PRD convergence pass.
-8. Present the final planning summary and stop. Do not run `task.py start` or edit product code in the same turn.
-9. Only a subsequent user message that explicitly approves the latest planning summary authorizes `task.py start` and implementation. If the artifacts change materially after approval, repeat the final review.
+4. Ask the highest-value unresolved user question once, with your recommendation and trade-off. Wait for the answer.
+5. When an answer or new evidence changes a fact, requirement, or decision, update its owning clause in place. Investigate only remaining uncertainties.
+6. Once decisions are resolved, complete missing or changed parts of `design.md` and `implement.md` for complex tasks.
+7. **First complete plan only.** Run the requirement convergence gate, then the PRD convergence pass.
+8. Present the final planning summary and request approval once. Wait for the user's response.
+9. Run `task.py start` only after the user explicitly approves the latest final planning summary for implementation. A material change invalidates prior approval. Review the affected clauses and request fresh approval for the revised summary.
 
 Do not invent a project-specific product/spec hierarchy. If the repository already has product, domain, or spec docs, use them. If it does not, proceed with the evidence that exists.
 
 ## Question Rules
 
-Ask only one question per message.
+Ask at most one question per message.
 
 Each question must include:
 
@@ -76,9 +82,7 @@ Do not ask process questions such as whether to search, inspect files, or contin
 
 Recommendations are not default selections. Never choose a recommended product decision on the user's behalf merely because the user asked for implementation.
 
-Do not manufacture clarification questions when the request and repository evidence already resolve every decision. In that case, proceed directly to the final planning summary, which still requires a subsequent explicit approval.
-
-The final review is a required phase-transition gate, not a prohibited process question. Task-creation consent, the initial implementation request, and approval given before the latest final summary do not satisfy this gate.
+When the request and evidence resolve every decision, continue to the first unfinished planning step.
 
 ## Requirement Convergence Gate
 
@@ -93,11 +97,11 @@ Before final review, verify all of the following:
 
 Lightweight tasks may omit `design.md` and `implement.md`; they may not skip evidence inspection, requirement convergence, final review, or fresh implementation approval.
 
-The final planning summary must show Goal, In Scope, Out of Scope, Acceptance Criteria, Key Decisions, relevant Risks or Deferred Items, and artifact status.
+For the first final review, tell the user the goal, scope boundaries, acceptance criteria, and key decisions. Include relevant risks, deferred items, and artifact status. For a revision, summarize the changes and approval status in your reply.
 
 ## Artifact Rules
 
-`prd.md` records requirements and acceptance:
+Use the existing PRD headings to cover these requirements and acceptance details.
 
 - goal and user value
 - confirmed facts
@@ -127,22 +131,21 @@ Lightweight tasks may have only `prd.md`. Complex tasks must have `prd.md`, `des
 
 ## PRD Convergence Pass
 
-Before declaring planning ready or running `task.py start`, rewrite `prd.md` once against the final structure described in the artifact rules above. This is not optional cleanup; it is the final planning gate.
+Read the first complete PRD against the artifact rules. Edit only clauses that fail the checks below.
 
 The pass must be lossless:
 
-- Collapse repeated facts into one authoritative section.
-- Fold temporary brainstorm sections such as `What I already know`, `Assumptions`, and resolved `Open Questions` into Goal, Background, Requirements, Technical Notes, or Acceptance Criteria.
+- Keep one authoritative statement per current decision. Merge repeated facts and remove superseded drafts. Retain examples that add information.
+- Fold temporary brainstorm sections such as `What I already know`, `Assumptions`, and resolved `Open Questions` into the relevant existing sections.
 - Remove resolved open questions instead of leaving empty or already-answered sections.
 - Merge parallel bug and requirement lists when they describe the same work; keep each defect's severity, evidence, and file:line anchors on the owning requirement.
+- Preserve distinct exceptions, unresolved questions, and source links with their anchors.
 - Preserve every file:line anchor, decision, constraint, requirement ID, and acceptance-criteria mapping.
 - Do not proceed to final review while any blocking open question remains.
 
-After the pass, read `prd.md` top to bottom and verify that no fact is repeated across sections unless the repetition adds new information.
-
 ## Quality Bar
 
-Before declaring planning ready:
+Before starting implementation:
 
 - `prd.md` contains testable acceptance criteria.
 - `prd.md` has passed the PRD convergence pass: no unresolved temporary brainstorm sections, no duplicate facts across sections, and no lost anchors, decisions, or acceptance mappings.

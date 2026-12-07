@@ -22,6 +22,7 @@ import {
 } from "../../src/templates/codex/index.js";
 import {
   getAllHooks as getAllCopilotHooks,
+  getAllPrompts as getAllCopilotPrompts,
   getHooksConfig as getCopilotHooksConfig,
 } from "../../src/templates/copilot/index.js";
 import { getHooksConfig as getCursorHooksConfig } from "../../src/templates/cursor/index.js";
@@ -50,6 +51,7 @@ import {
 const BUNDLED_SKILL_NAMES = [
   "trellis-channel",
   "trellis-meta",
+  "trellis-poteto-mode",
   "trellis-session-insight",
   "trellis-spec-bootstrap",
 ];
@@ -1707,4 +1709,110 @@ describe("configurePlatform", () => {
       "{{PYTHON_CMD}} .github/copilot/hooks/session-start.py",
     );
   });
+
+  it("emits trellis-poteto-mode skill and playbooks byte-identically without unresolved placeholders", () => {
+    const relFiles = [
+      "trellis-poteto-mode/SKILL.md",
+      "trellis-poteto-mode/playbooks/prototype.md",
+      "trellis-poteto-mode/playbooks/feature.md",
+    ];
+    const sharedAgentsPlatforms = ["codex", "gemini", "pi", "kimi", "dsh"] as const;
+    const codexTemplates = collectPlatformTemplates("codex");
+    const droidTemplates = collectPlatformTemplates("droid");
+
+    expect(codexTemplates).toBeInstanceOf(Map);
+    expect(droidTemplates).toBeInstanceOf(Map);
+
+    for (const relFile of relFiles) {
+      const codexContent = codexTemplates?.get(`.agents/skills/${relFile}`);
+      const droidContent = droidTemplates?.get(`.factory/skills/${relFile}`);
+      expect(codexContent, `codex should emit ${relFile}`).toBeDefined();
+      expect(droidContent, `droid should emit ${relFile}`).toBeDefined();
+      expect(codexContent).not.toContain("{{");
+      expect(droidContent).not.toContain("{{");
+      expect(droidContent).toBe(codexContent);
+
+      for (const platform of sharedAgentsPlatforms) {
+        const content = collectPlatformTemplates(platform)?.get(
+          `.agents/skills/${relFile}`,
+        );
+        expect(
+          content,
+          `${platform} should emit byte-identical .agents/skills/${relFile}`,
+        ).toBe(codexContent);
+      }
+    }
+
+    const skillMd = codexTemplates?.get(
+      ".agents/skills/trellis-poteto-mode/SKILL.md",
+    );
+    expect(skillMd).toContain("name: trellis-poteto-mode");
+    expect(skillMd).toContain("selected by a routing rule in the active project workflow");
+    expect(skillMd).toContain("requires a user request or an existing task header");
+    expect(skillMd).toContain("Execution method: trellis-poteto-mode");
+    expect(codexTemplates?.get(".agents/skills/trellis-poteto-mode/playbooks/prototype.md")).toContain("mkdtempSync");
+  });
+
+  it("emits cross-session task bind guard and Execution method recovery in continue and start templates", () => {
+    const codexTemplates = collectPlatformTemplates("codex");
+    const droidTemplates = collectPlatformTemplates("droid");
+    const renderedTargets = [
+      {
+        label: "codex trellis-continue",
+        content: codexTemplates?.get(".agents/skills/trellis-continue/SKILL.md"),
+      },
+      {
+        label: "droid continue",
+        content: droidTemplates?.get(".factory/commands/trellis/continue.md"),
+      },
+      {
+        label: "codex trellis-start",
+        content: codexTemplates?.get(".agents/skills/trellis-start/SKILL.md"),
+      },
+    ];
+
+    for (const { label, content } of renderedTargets) {
+      expect(content, `${label} should be emitted`).toBeDefined();
+      expect(content, `${label} should have no unresolved placeholders`).not.toContain("{{");
+      expect(content, `${label} should guard in_progress binding`).toContain("in_progress");
+      expect(content, `${label} should bind via task.py bind`).toContain(
+        "task.py bind <task-dir>",
+      );
+      expect(content, `${label} should verify via task.py current`).toContain(
+        "task.py current",
+      );
+      expect(content, `${label} should forbid task.py start on planning tasks`).toContain(
+        "planning",
+      );
+      expect(content, `${label} should forbid task.py start on planning tasks`).toContain(
+        "do **NOT** run `task.py start`",
+      );
+      expect(content).toContain("a request to skip a playbook");
+      expect(content).toContain("With `prototype` alone, resume normal implementation");
+      expect(content, `${label} should recover Execution method`).toContain(
+        "standalone header line",
+      );
+    }
+  });
+});
+
+it("resumes an unchanged brainstorm without repeating review or granting approval", () => {
+  const outputs = [
+    collectPlatformTemplates("codex")?.get(".agents/skills/trellis-brainstorm/SKILL.md"),
+    collectPlatformTemplates("copilot")?.get(".github/skills/trellis-brainstorm/SKILL.md"),
+    getAllCopilotPrompts().find((prompt) => prompt.name === "brainstorm")?.content,
+  ];
+
+  for (const content of outputs) {
+    expect(content).toBeDefined();
+    expect(content).not.toMatch(/After each user answer, update|rewrite `prd\.md` once/i);
+    expect(content).toContain("Reuse the review of an unchanged plan");
+    expect(content).toContain("wait for the answer without asking again");
+    expect(content).toContain("explicitly approves the latest final planning summary for implementation");
+    expect(content).toContain("request fresh approval for the revised summary");
+    expect(content).toContain("Keep unaffected text verbatim under its original headings and in its original order");
+    expect(content).toContain("apply the PRD convergence pass once to the existing PRD, even with questions pending");
+    expect(content).toContain("Merge repeated facts and remove superseded drafts");
+    expect(content).toContain("Preserve distinct exceptions, unresolved questions, and source links with their anchors");
+  }
 });
