@@ -68,11 +68,9 @@ if sys.platform.startswith("win"):
 from typing import Optional
 
 
-# Bootstrap notice for Codex while the session has no active task. Codex does not
-# get the full SessionStart overview; this short reminder points the main session
-# at the start skill once and leaves the per-turn state block compact.
+# Codex can trust UserPromptSubmit independently of SessionStart.
 CODEX_NO_TASK_BOOTSTRAP_NOTICE = """<trellis-bootstrap>
-If you have not already loaded Trellis context this session, read the `trellis-start` skill once.
+If the Trellis SessionStart context is missing and you have not loaded it manually, read the `trellis-start` skill once.
 </trellis-bootstrap>"""
 
 

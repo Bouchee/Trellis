@@ -381,7 +381,7 @@ export interface ResolvedSkillFile {
  * auto-injects the workflow overview, so a user-facing `start` would be
  * redundant.
  *
- * `agentCapable && !hasHooks` platforms (Codex, ZCode, OpenCode, Reasonix, Grok)
+ * `agentCapable && !hasHooks` platforms (OpenCode, Reasonix, Grok, Kimi)
  * have no such hook (or use an out-of-band plugin), so they need the
  * user-invocable `trellis-start` skill / `start.md` command as fallback.
  * Snow is class-1 (`hasHooks: true`) with auto inject + project agents.
@@ -392,7 +392,8 @@ function filterCommands(
   templates: CommonTemplate[],
   ctx: TemplateContext,
 ): CommonTemplate[] {
-  if (ctx.agentCapable && ctx.hasHooks) {
+  // Codex reviews hooks individually; keep manual startup available before trust.
+  if (ctx.agentCapable && ctx.hasHooks && ctx.cliFlag !== "codex") {
     return templates.filter((t) => t.name !== "start");
   }
   return templates;

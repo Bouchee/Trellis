@@ -222,9 +222,7 @@ describe("init() integration", () => {
     await init({ yes: true, codex: true });
 
     expect(fs.existsSync(path.join(tmpDir, ".agents", "skills"))).toBe(true);
-    // Codex SessionStart hook was removed (de-recursion fix); the
-    // <trellis-bootstrap> notice in inject-workflow-state.py invokes
-    // `$trellis-start` to load workflow context, so the skill is emitted.
+    // Manual startup stays available when the project hook has not been trusted.
     expect(
       fs.existsSync(
         path.join(tmpDir, ".agents", "skills", "trellis-start", "SKILL.md"),
@@ -278,7 +276,20 @@ describe("init() integration", () => {
       ),
     ).toBe(true);
     // parallel skill removed — platform-native worktree features used instead
-    expect(fs.existsSync(path.join(tmpDir, ".codex", "hooks.json"))).toBe(true);
+    const hooksConfig = JSON.parse(
+      fs.readFileSync(path.join(tmpDir, ".codex", "hooks.json"), "utf-8"),
+    );
+    expect(hooksConfig.hooks.SessionStart).toEqual([
+      {
+        hooks: [
+          {
+            type: "command",
+            command: `${process.platform === "win32" ? "python" : "python3"} -X utf8 .codex/hooks/session-start.py`,
+            timeout: 30,
+          },
+        ],
+      },
+    ]);
     expect(
       fs.existsSync(path.join(tmpDir, ".codex", "hooks", "session-start.py")),
     ).toBe(true);
