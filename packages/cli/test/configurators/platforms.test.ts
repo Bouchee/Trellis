@@ -412,8 +412,7 @@ describe("configurePlatform", () => {
     // Gemini's writes for the same skill names — see issue #224 fix.
     // `trellis-start` is included via `resolveAllAsSkillsNeutral` directly —
     // it's the user-invocable fallback referenced by the <trellis-bootstrap>
-    // notice in inject-workflow-state.py (the SessionStart hook was removed
-    // for de-recursion).
+    // notice when SessionStart has not supplied context.
     const expected = resolveAllAsSkillsNeutral(AI_TOOLS.codex.templateContext);
     const skillsRoot = path.join(tmpDir, ".agents", "skills");
     const actualNames = fs
