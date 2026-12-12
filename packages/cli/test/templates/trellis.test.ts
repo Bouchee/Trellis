@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
+import { computeHash } from "../../src/utils/template-hash.js";
 import {
   collectPlatformTemplates,
   PLATFORM_IDS,
@@ -131,15 +132,15 @@ describe("trellis template constants", () => {
     expect(workflowMdTemplate).toContain("#");
   });
 
-  it("marketplace native workflow mirror matches the bundled workflow", () => {
-    const repoRoot = fs.existsSync(path.join(process.cwd(), "marketplace"))
-      ? process.cwd()
-      : path.resolve(process.cwd(), "../..");
-    const marketplaceNative = fs.readFileSync(
-      path.join(repoRoot, "marketplace/workflows/native/workflow.md"),
+  it("bundles the repository workflow from pstack-ste v1.3.1 as native", () => {
+    const repositoryWorkflow = fs.readFileSync(
+      new URL("../../../../.trellis/workflow.md", import.meta.url),
       "utf-8",
     );
-    expect(marketplaceNative).toBe(workflowMdTemplate);
+    expect(computeHash(workflowMdTemplate)).toBe(
+      "af45c69813784a92926516187cb96e5d4d6db34aff6bec8bef84f75768ff372f",
+    );
+    expect(repositoryWorkflow).toBe(workflowMdTemplate);
   });
 
   it("marketplace TDD workflow planning breadcrumbs include behavior gates", () => {

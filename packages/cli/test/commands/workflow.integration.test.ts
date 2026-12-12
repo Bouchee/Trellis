@@ -99,18 +99,20 @@ describe("trellis workflow integration", () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
-  it("init --workflow native keeps workflow.md hash-tracked", async () => {
-    stubMarketplaceFetch();
-    await init({ yes: true });
+  it.each([undefined, "native"])(
+    "init with workflow %s keeps the bundled workflow hash-tracked",
+    async (workflow) => {
+      stubMarketplaceFetch();
+      await init({ yes: true, codex: true, workflow });
 
-    const wfPath = path.join(tmpDir, PATHS.WORKFLOW_GUIDE_FILE);
-    expect(fs.existsSync(wfPath)).toBe(true);
-    expect(fs.readFileSync(wfPath, "utf-8")).toBe(
-      replacePythonCommandLiterals(workflowMdTemplate),
-    );
-    const hashes = loadHashes(tmpDir);
-    expect(hashes[PATHS.WORKFLOW_GUIDE_FILE]).toBeTruthy();
-  });
+      const wfPath = path.join(tmpDir, PATHS.WORKFLOW_GUIDE_FILE);
+      expect(fs.readFileSync(wfPath, "utf-8")).toBe(
+        replacePythonCommandLiterals(workflowMdTemplate),
+      );
+      const hashes = loadHashes(tmpDir);
+      expect(hashes[PATHS.WORKFLOW_GUIDE_FILE]).toBeTruthy();
+    },
+  );
 
   it("init --workflow tdd writes marketplace content and removes the hash entry", async () => {
     stubMarketplaceFetch();

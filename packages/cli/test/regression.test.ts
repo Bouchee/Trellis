@@ -4561,10 +4561,45 @@ print(json.dumps({
       session_id: "parent",
       hook_event_name: "SessionStart",
     };
-    expect(runPython(script, JSON.stringify(event))).toContain("<first-reply-notice>");
+    writeWorkflowMd(templateWorkflowMd());
+    const submit = path.join(".factory", "hooks", "inject-workflow-state.py");
+    writeProjectFile(
+      submit,
+      expectTemplateContent(injectWorkflowStateScript, "state"),
+    );
+    const context = (file: string, fields: object) => {
+      const raw = runPython(file, JSON.stringify({ ...event, ...fields }));
+      const response = JSON.parse(raw) as {
+        hookSpecificOutput: { additionalContext: string };
+        additional_context?: string;
+      };
+      const value = response.hookSpecificOutput.additionalContext;
+      if (file === script) expect(response.additional_context).toBe(value);
+      return value;
+    };
+    const turn = () => context(submit, { hook_event_name: "UserPromptSubmit", prompt: "test" });
+    const startup = context(script, { source: "startup" });
+    expect(startup).toContain("<first-reply-notice>");
+    expect(startup).toContain("get_context.py --mode phase --step");
+    expect(startup).not.toContain("### Active Task Routing");
+    expect([...startup].length).toBeLessThanOrEqual(2000);
+    const first = turn();
+    expect(first).toContain("task-creation consent");
     const child = { ...event, session_id: "child", calling_session_id: "parent" };
     expect(runPython(script, JSON.stringify(child), { CLAUDE_ENV_FILE: envFile })).toBe("");
     expect(fs.readFileSync(envFile, "utf-8")).toContain("TRELLIS_CONTEXT_ID=droid_child");
+    const rest = Array.from({ length: 9 }, turn);
+    expect(rest[0]).not.toBe(first);
+    expect([...(startup + first + rest.join(""))].length).toBeLessThanOrEqual(4470);
+    for (const source of ["clear", "compact"]) {
+      expect([...context(script, { source })].length).toBeLessThanOrEqual(2000);
+      expect(turn()).toBe(first);
+      expect(turn()).toBe(rest[0]);
+    }
+    writeSessionContext("droid_parent", ".trellis/tasks/issue-106");
+    const active = context(script, { source: "compact" });
+    expect(active).toContain("Status: IN_PROGRESS");
+    expect(active).toContain("Next-Action:");
   });
 
   it("[session-current-task] Claude SessionStart persists TRELLIS_CONTEXT_ID for Bash commands", () => {
@@ -6745,7 +6780,70 @@ print(json.dumps({
     expect(context).not.toContain("Status: no_task");
   });
 
-  it("[#240] Codex workflow-state output starts with codex mode, not generic sub-agent notice", () => {
+  it("[codex-compact] bounds startup and ten idle prompts without losing recovery", () => {
+    setupTaskRepo();
+    writeWorkflowMd(templateWorkflowMd());
+    const startup = ".codex/hooks/session-start.py";
+    const submit = ".codex/hooks/inject-workflow-state.py";
+    writeProjectFile(startup, expectTemplateContent(codexSessionStart, "codex"));
+    writeProjectFile(
+      submit,
+      expectTemplateContent(injectWorkflowStateScript, "state"),
+    );
+    const run = (file: string, id = "sample", prompt = "test") => {
+      const raw = runPython(
+        file,
+        JSON.stringify({ cwd: tmpDir, session_id: id, prompt }),
+      );
+      if (!raw.trim()) return "";
+      const payload = JSON.parse(raw) as {
+        hookSpecificOutput: { additionalContext: string };
+      };
+      return payload.hookSpecificOutput.additionalContext;
+    };
+    const start = run(startup);
+    expect(start).toContain("get_context.py --mode phase --step");
+    expect(start).not.toContain("### Active Task Routing");
+    expect([...start].length).toBeLessThanOrEqual(2000);
+    expect(run(submit, "sample", "no-trellis test")).toBe("");
+    const turns = Array.from({ length: 10 }, () => run(submit));
+    expect([...(start + turns.join(""))].length).toBeLessThanOrEqual(5650);
+    expect(turns[0]).toContain("task-creation consent");
+    expect(turns[0]).toContain("trellis-start");
+    expect(turns[1]).toContain("consent");
+    expect(turns[1]).toContain("declined");
+    expect(turns[1]).toContain("workflow.md");
+    expect(run(submit, "other")).toBe(turns[0]);
+    run(startup);
+    expect(run(submit)).toBe(turns[0]);
+    writeConfigYaml("codex:\n  dispatch_mode: inline\n");
+    expect(run(submit)).toBe(turns[0]);
+    expect(run(submit)).toBe(turns[1]);
+    writeSessionContext("codex_sample", ".trellis/tasks/issue-106");
+    expect(run(submit)).toContain("Task: issue-106 (in_progress)");
+    expect(run(submit)).toContain("trellis-before-dev");
+    writeSessionContext("codex_sample", "");
+    expect(run(submit)).toBe(turns[0]);
+    writeWorkflowMd(
+      templateWorkflowMd().replace("First classify", "Custom policy. Classify"),
+    );
+    const custom = run(submit);
+    expect(custom).toContain("Custom policy");
+    expect(run(submit)).toBe(turns[1]);
+    // Without a session identity, the hook cannot assume a previous notice.
+    expect(run(submit, "")).toBe(custom);
+    expect(run(submit, "")).toBe(custom);
+    // An unavailable marker directory must not suppress the idle policy.
+    fs.renameSync(
+      path.join(tmpDir, ".trellis", ".runtime"),
+      path.join(tmpDir, ".trellis", ".previous-runtime"),
+    );
+    writeProjectFile(".trellis/.runtime", "blocked");
+    expect(run(submit)).toBe(custom);
+    expect(run(submit)).toBe(custom);
+  });
+
+  it("[#240] idle Codex context preserves manual startup without dispatch prose", () => {
     setupTaskRepo();
     writeProjectFile(
       path.join(".codex", "hooks", "inject-workflow-state.py"),
@@ -6764,10 +6862,9 @@ print(json.dumps({
     const ctx = parsed.hookSpecificOutput.additionalContext;
     expect(parsed.hookSpecificOutput.hookEventName).toBe("UserPromptSubmit");
     expect(ctx).not.toContain("<sub-agent-notice>");
-    expect(ctx).toContain("<codex-mode>auto:");
-    expect(ctx.indexOf("</codex-mode>")).toBeLessThan(
-      ctx.indexOf("<workflow-state>"),
-    );
+    expect(ctx).not.toContain("<codex-mode>");
+    expect(ctx).toContain("trellis-start");
+    expect(ctx).toContain("Status: no_task");
   });
 
   it("[workflow-state] silent exit 0 when not a Trellis project (no .trellis/ dir)", () => {
@@ -7437,11 +7534,11 @@ print(len(entries))
   it("[workflow-state-r1] template workflow.md [workflow-state:in_progress] mentions commit (Phase 3.4)", () => {
     const wf = templateWorkflowMd();
     const match = wf.match(
-      /\[workflow-state:in_progress\]([\s\S]*?)\[\/workflow-state:in_progress\]/,
+      /\[workflow-state:in_progress\]\s*\n([\s\S]*?)\n\[\/workflow-state:in_progress\]/,
     );
     expect(match).toBeTruthy();
     const body = match?.[1] ?? "";
-    expect(body).toMatch(/commit \(Phase 3\.4\)/i);
+    expect(body).toMatch(/commit \(3\.4\) -> `\/trellis:finish-work`/i);
   });
 
   it("[issue-237] all implement/check agent templates contain recursion guards", () => {
@@ -7549,14 +7646,15 @@ print(len(entries))
   it("[workflow-state-r2] template workflow.md [workflow-state:planning] mentions artifact gates + required jsonl curation", () => {
     const wf = templateWorkflowMd();
     const match = wf.match(
-      /\[workflow-state:planning\]([\s\S]*?)\[\/workflow-state:planning\]/,
+      /\[workflow-state:planning\]\s*\n([\s\S]*?)\n\[\/workflow-state:planning\]/,
     );
     expect(match).toBeTruthy();
     const body = match?.[1] ?? "";
-    expect(body).toMatch(/Lightweight: `prd\.md` can be enough/);
+    expect(body).toContain("Lightweight: `prd.md`.");
     expect(body).toMatch(
-      /Complex: finish `prd\.md`, `design\.md`, and `implement\.md`/,
+      /Complex: include `design\.md` and `implement\.md`/,
     );
+    expect(body).toContain("Await explicit implementation approval");
     expect(body).toContain(
       "curate `implement.jsonl` and `check.jsonl` as spec/research manifests before start",
     );
@@ -8343,7 +8441,7 @@ print(len(entries))
 
   it("[issue-codex-dispatch-mode] codex hook injects <codex-mode> banner reflecting dispatch_mode", () => {
     setupTaskRepo();
-    writeSessionContext("session_workflow-a", ".trellis/tasks/issue-106");
+    writeSessionContext("codex_workflow-a", ".trellis/tasks/issue-106");
     const codexHookPath = path.join(
       ".codex",
       "hooks",
@@ -8366,7 +8464,7 @@ print(len(entries))
       ),
     ) as { hookSpecificOutput: { additionalContext: string } };
     expect(defaultRun.hookSpecificOutput.additionalContext).toContain(
-      "<codex-mode>auto: implement/check work defaults to Trellis sub-agents; native Codex context injection is preferred and child-side loading is the fallback. The main session still coordinates, clarifies, updates specs, commits, and finishes.</codex-mode>",
+      "<codex-mode>auto: use Trellis sub-agents for implementation and checks.</codex-mode>",
     );
 
     // Legacy sub-agent alias → the auto-dispatch banner.
@@ -8378,7 +8476,7 @@ print(len(entries))
       ),
     ) as { hookSpecificOutput: { additionalContext: string } };
     expect(subAgentRun.hookSpecificOutput.additionalContext).toContain(
-      "<codex-mode>auto: implement/check work defaults to Trellis sub-agents; native Codex context injection is preferred and child-side loading is the fallback. The main session still coordinates, clarifies, updates specs, commits, and finishes.</codex-mode>",
+      "<codex-mode>auto: use Trellis sub-agents for implementation and checks.</codex-mode>",
     );
   });
 

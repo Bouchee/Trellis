@@ -10,9 +10,9 @@ The emitted ``hookEventName`` field is platform-aware: most hosts expect
 CodeBuddy / Droid / Codex / Copilot wiring), but Gemini CLI 0.40.x renamed
 its per-turn event to ``BeforeAgent`` and its schema validator rejects the
 legacy name. ``_detect_platform`` picks the right value at runtime.
-Breadcrumb text is pulled exclusively from workflow.md
-[workflow-state:STATUS] tag blocks — workflow.md is the single source of
-truth. There are no fallback dicts in this script: when workflow.md is
+Full notices come from workflow.md
+[workflow-state:STATUS] blocks. Codex and Droid can refer back to the
+previous idle notice in the same session. When workflow.md is
 missing or a tag is absent, the breadcrumb degrades to a generic
 "Refer to workflow.md for current step." line so users see (and fix)
 the broken state instead of the hook silently masking it.
@@ -157,7 +157,7 @@ def _resolve_active_task(root: Path, input_data: dict):
 
 
 def get_active_task(
-    root: Path, input_data: dict
+    root: Path, active
 ) -> tuple[str, str, str] | None:
     """Return active task data, a task-record error, or no task pointer.
 
@@ -166,7 +166,6 @@ def get_active_task(
     that state needs a diagnostic breadcrumb rather than the normal ``no_task``
     prompt.
     """
-    active = _resolve_active_task(root, input_data)
     if not active.task_path:
         return None
 
@@ -305,33 +304,10 @@ def _resolve_codex_dispatch_mode(config: dict) -> str:
 
 
 def _codex_mode_banner(config: dict) -> str:
-    """Emit a `<codex-mode>` banner for the additionalContext payload.
-
-    Reads `codex.dispatch_mode` from .trellis/config.yaml; defaults to
-    `auto`, which dispatches Trellis sub-agents using native Codex context
-    injection with a child-side fallback. This does not rely on inherited
-    parent transcripts: `fork_turns` remains caller-controlled, and
-    fresh-history sub-agents still receive their explicit delegated task and
-    inherited session configuration. `inline` is an explicit opt-out; the
-    legacy `sub-agent` value is an alias for `auto`. Invalid explicit values
-    fall back to `inline` without per-turn warnings. The banner makes the
-    active mode explicit to Codex AI per turn, complementing the workflow-state
-    body which is per-status. Mode tells AI which dispatch protocol to follow;
-    workflow-state tells AI what step it's at.
-    """
-    mode = _resolve_codex_dispatch_mode(config)
-    if mode == "auto":
-        meaning = (
-            "auto: implement/check work defaults to Trellis sub-agents; native Codex "
-            "context injection is preferred and child-side loading is the fallback. "
-            "The main session still coordinates, clarifies, updates specs, commits, and finishes."
-        )
-    else:
-        meaning = (
-            "inline: the main session implements/checks directly; "
-            "do not dispatch implement/check sub-agents."
-        )
-    return f"<codex-mode>{meaning}</codex-mode>"
+    """State the dispatch mode only while there is a task."""
+    if _resolve_codex_dispatch_mode(config) == "auto":
+        return "<codex-mode>auto: use Trellis sub-agents for implementation and checks.</codex-mode>"
+    return "<codex-mode>inline: implement and check directly. Do not delegate.</codex-mode>"
 
 
 def resolve_breadcrumb_key(
@@ -434,7 +410,8 @@ def main() -> int:
 
     templates = load_breadcrumbs(root)
     platform = _detect_platform(data)
-    task = get_active_task(root, data)
+    active = _resolve_active_task(root, data)
+    task = get_active_task(root, active)
     if task is None:
         # No active task — still emit a breadcrumb nudging AI toward
         # trellis-brainstorm + task.py create when user describes real work.
@@ -449,13 +426,31 @@ def main() -> int:
         breadcrumb = build_breadcrumb(
             task_id, status, templates, source_for_breadcrumb, breadcrumb_key=status_key
         )
-    if platform == "codex":
-        parts: list[str] = []
-        if task is None:
-            parts.append(CODEX_NO_TASK_BOOTSTRAP_NOTICE)
-        parts.append(_codex_mode_banner(config))
-        parts.append(breadcrumb)
-        breadcrumb = "\n\n".join(parts)
+    if platform in ("codex", "droid"):
+        reminder = (
+            "<workflow-state>\nStatus: no_task\n"
+            "Honor prior consent. If declined, skip until requested. "
+            "Recover missing rules from .trellis/workflow.md [workflow-state:no_task].\n"
+            "</workflow-state>"
+        )
+        policy = None
+        if task is None and len(breadcrumb) > len(reminder):
+            policy = breadcrumb
+            if platform == "codex":
+                policy = _resolve_codex_dispatch_mode(config) + "\n" + policy
+        repeated = False
+        try:
+            from common.session_context import idle_notice_seen
+        except ImportError:
+            pass  # Projects with older scripts still receive full notices.
+        else:
+            repeated = idle_notice_seen(root, platform, active.context_key, policy)
+
+        if repeated:
+            breadcrumb = reminder
+        elif platform == "codex":
+            notice = CODEX_NO_TASK_BOOTSTRAP_NOTICE if task is None else _codex_mode_banner(config)
+            breadcrumb = notice + "\n\n" + breadcrumb
 
     # Kiro (CLI userPromptSubmit / IDE promptSubmit) adds a hook's stdout
     # directly to the conversation context — no JSON envelope. Emit the bare
