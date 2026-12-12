@@ -128,8 +128,10 @@ Native source-of-truth contract:
 
 - `packages/cli/src/templates/trellis/workflow.md` is the source of truth for
   native workflow.
-- If `marketplace/workflows/native/workflow.md` exists, tests must enforce byte
-  identity with the bundled native template.
+- This fork bundles `pstack-ste` v1.3.1 from `trellis-workflows` at `e1c64b41f21db3346267394dc9dbbbd0f16fd19e`.
+- Keep the repository workflow and the bundled template identical. Verify the normalized SHA-256 in `test/templates/trellis.test.ts`.
+- Leave the upstream marketplace submodule unchanged. An explicit `native` selection resolves the fork's template offline.
+- When updating the default, compare both files with the selected source tag before changing the test digest.
 
 ### 4. Validation & Error Matrix
 
@@ -179,8 +181,8 @@ Integration tests:
 - `--create-new` writes a generated `workflow.md.new` file beside `.trellis/workflow.md` and does not touch the active
   workflow or hash.
 - `trellis update` after switching to non-native does not restore native.
-- Marketplace native mirror matches bundled native workflow when the mirror file
-  exists.
+- Default initialization and explicit native selection install the same rendered template.
+- A managed update upgrades an unchanged native workflow. A second update keeps its content.
 - Real `marketplace/workflows/tdd/workflow.md` planning breadcrumbs include the
   TDD gates: observable behavior slices, public interface under test, and mock
   boundaries.

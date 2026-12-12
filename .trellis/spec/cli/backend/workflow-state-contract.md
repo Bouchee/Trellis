@@ -38,7 +38,7 @@ Each breadcrumb body lives in a managed block of `.trellis/workflow.md`:
 
 - STATUS character set: `[A-Za-z0-9_-]+` (letters, digits, underscores,
   hyphens). Examples: `planning`, `in_progress`, `in-review`, `blocked-by-team`.
-- The body is read verbatim and inlined into the `<workflow-state>` block.
+- Full notices use the selected body verbatim. See [repeated idle notices](#repeated-idle-notices) for the exception.
 - Both the opening and closing tags must end with the same STATUS string.
 
 The regex used by both the Python hook (`packages/cli/src/templates/shared-hooks/inject-workflow-state.py`)
@@ -54,7 +54,7 @@ is:
 There are two regex consumers of the marker syntax:
 
 1. **Parser** — extracts tag content for breadcrumb emission. Lives in `inject-workflow-state.py` (`_TAG_RE`) and `inject-workflow-state.js`.
-2. **Stripper** — removes tag blocks from the workflow.md range injected at SessionStart (so AI doesn't read each block twice — once in the workflow overview, once in the per-turn breadcrumb). Lives in `session-start.py` (shared / codex / copilot copies), `workflow_phase.py`, and any future SessionStart-equivalent script.
+2. **Stripper** — removes tag blocks from the workflow.md range injected at SessionStart (so AI doesn't read each block twice — once in the workflow overview, once in the per-turn breadcrumb). Lives in `session-start.py` (shared and Copilot copies when they include the phase index), `workflow_phase.py`, and any future SessionStart-equivalent script.
 
 Both regexes MUST use the `\1` backreference variant — `[workflow-state:([A-Za-z0-9_-]+)]...[/workflow-state:\1]` — so they only match well-formed pairs (same STATUS on open and close). A non-backreference variant like `[workflow-state:[A-Za-z0-9_-]+]...[/workflow-state:[A-Za-z0-9_-]+]` permits `STATUS_A...STATUS_B` mismatches, which can swallow surrounding content if a user typo'd the closing tag.
 
@@ -211,10 +211,55 @@ keep the original user message.
 
 ---
 
+## Repeated idle notices
+
+### Scope
+
+Only Codex and Factory Droid shorten repeated `no_task` notices.
+Pi keeps its own session and project caches. Other clients keep their full notices.
+
+### Signature
+
+`common.session_context.idle_notice_seen(repo_root, platform, key, policy=None) -> bool`
+
+### Contract
+
+Use a digest of the root, host, and resolved session key for the marker name under `.trellis/.runtime/`.
+Store only a digest of the full idle notice and, for Codex, the dispatch mode.
+Never store prompt text or user consent. The marker records delivery only.
+
+### Validation and recovery
+
+| Input | Expected output |
+| --- | --- |
+| New session, changed policy, or changed Codex mode | Full notice |
+| Same long idle notice | Short reminder with the recovery path |
+| Short project rule or missing block | Original text or existing diagnostic |
+| Active task or error | Current instructions and reset |
+| Parent startup, clear, or compact | Reset before the next idle turn |
+| Droid child startup | Preserve shell identity and leave the parent marker alone |
+| Skip keyword | No notice and no marker change |
+| Missing identity, unavailable helper, or failed read | Full instructions |
+
+### Cases
+
+A repeated prompt in one project can reuse a notice. Another client with the same session ID requires its own first notice.
+
+### Regression checks
+
+Use `test/regression.test.ts` for the Python hooks. Count one startup and ten idle prompts in the minimal project.
+Keep Codex within 5,650 characters and Droid within 4,470. Each startup in that fixture must stay within 2,000 characters.
+Use `test/templates/pi.test.ts` for Pi. Count the added system text and initial runtime message once.
+Keep that total within 3,140 characters. Nine unchanged turns must add no new runtime message.
+
+### Wrong vs correct
+
+A global flag can hide policy changes. Resolve the task on each eligible prompt before comparing the session digest.
+
 ## Source of truth
 
 `workflow.md` is **the only editable source** for breadcrumb body text. The
-hook scripts (`.py` and `.js`) contain only the parser, no fallback text.
+hooks parse the project rules. The short idle reminder refers to those rules.
 
 **Why no fallback dicts**: prior to v0.5.0-beta.20, both hook scripts shipped
 a `_FALLBACK_BREADCRUMBS` / `FALLBACK_BREADCRUMBS` dict mirroring the

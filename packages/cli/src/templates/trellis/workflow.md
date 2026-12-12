@@ -166,6 +166,8 @@ Phase 3: Finish  → verify, update spec, commit, and wrap up
 - `implement.jsonl` / `check.jsonl` — spec and research manifests for sub-agent context. They do not replace `implement.md`.
 - Lightweight tasks may be PRD-only. Complex tasks must have `prd.md`, `design.md`, and `implement.md` before `task.py start`.
 
+Use the writing rules in step 1.1 for all new or revised Trellis records, from the first draft through the session journal.
+
 ### Parent / Child Task Trees
 
 Use a parent task when one user request contains several independently verifiable deliverables. The parent task owns the source requirement set, the task map, cross-child acceptance criteria, and final integration review; it normally should not be the implementation target unless it also has direct work.
@@ -180,6 +182,8 @@ Create new children with `task.py create "<title>" --slug <name> --parent <paren
 No active task. First classify the current turn and ask for task-creation consent before creating any Trellis task.
 Simple conversation / small task: ask only whether this turn should create a Trellis task. If the user says no, skip Trellis for this session.
 Complex task: ask the user if you can create a Trellis task and enter the planning phase. If the user says no, explain, clarify scope, or suggest a smaller split.
+After you create an approved task, read step 1.1 before you write the first draft of its planning documents.
+For a direct spec update, handoff, archive, or journal entry, apply the writing rules in step 1.1 even when no task is active.
 [/workflow-state:no_task]
 
 <!-- Per-turn breadcrumb: shown when the active task record cannot be read. -->
@@ -201,10 +205,13 @@ Preserve existing task fields and artifacts. If the correct status cannot be det
 <!-- Per-turn breadcrumb: shown throughout Phase 1 (status='planning') -->
 
 [workflow-state:planning]
-Load `trellis-brainstorm`; stay in planning.
-Lightweight: `prd.md` can be enough. Complex: finish `prd.md`, `design.md`, and `implement.md`; ask for review before `task.py start`.
+For open or changed requirements, use `trellis-brainstorm` and step 1.1.
+Lightweight: `prd.md`. Complex: include `design.md` and `implement.md`.
+An acknowledgement or status request leaves the plan and its review unchanged.
+Use step 1.4 for a ready plan. Await explicit implementation approval of its current summary.
 Multi-deliverable scope: consider a parent task plus independently verifiable child tasks; dependencies must be written in child artifacts, not implied by tree position.
 Sub-agent mode: curate `implement.jsonl` and `check.jsonl` as spec/research manifests before start.
+Apply the ASD-STE100 writing rules in step 1.1 to new or revised Trellis records. Include these rules in research briefs. Review changed planning text before start.
 [/workflow-state:planning]
 
 <!-- Per-turn breadcrumb: shown throughout Phase 1 when codex.dispatch_mode=inline.
@@ -214,10 +221,13 @@ Sub-agent mode: curate `implement.jsonl` and `check.jsonl` as spec/research mani
      into a sub-agent. -->
 
 [workflow-state:planning-inline]
-Load `trellis-brainstorm`; stay in planning.
-Lightweight: `prd.md` can be enough. Complex: finish `prd.md`, `design.md`, and `implement.md`; ask for review before `task.py start`.
+For open or changed requirements, use `trellis-brainstorm` and step 1.1.
+Lightweight: `prd.md`. Complex: include `design.md` and `implement.md`.
+An acknowledgement or status request leaves the plan and its review unchanged.
+Use step 1.4 for a ready plan. Await explicit implementation approval of its current summary.
 Multi-deliverable scope: consider a parent task plus independently verifiable child tasks; dependencies must be written in child artifacts, not implied by tree position.
 Inline mode: skip jsonl curation; Phase 2 reads artifacts/specs via `trellis-before-dev`.
+Apply the ASD-STE100 writing rules in step 1.1 to new or revised Trellis records. Include these rules in research briefs. Review changed planning text before start.
 [/workflow-state:planning-inline]
 
 ### Phase 2: Execute
@@ -235,9 +245,12 @@ Sub-agent dispatch protocol applies to all platforms and all sub-agents, includi
 
 [workflow-state:in_progress]
 Tools: `trellis-implement` / `trellis-research` are sub-agent types only (Task/Agent tool, NOT Skill; there is no skill by these names). `trellis-update-spec` is a skill. `trellis-check` exists as both; prefer the Agent form when verifying after code changes.
-Flow: `trellis-implement` -> `trellis-check` -> `trellis-update-spec` -> commit (Phase 3.4) -> `/trellis:finish-work`.
+Resume at the first unfinished step: `trellis-implement` -> `trellis-check` -> `trellis-update-spec` -> commit (3.4) -> `/trellis:finish-work`.
+Use existing evidence for completed steps. For a blocked check, follow step 2.2 before dispatching another worker.
 Main-session default: dispatch implement/check sub-agents. Sub-agent self-exemption: if already running as `trellis-implement`, do NOT spawn another `trellis-implement` or `trellis-check`; if already running as `trellis-check`, do NOT spawn another `trellis-check` or `trellis-implement`. Dispatch is main session only.
 Dispatch prompt starts with `Active task: <task path from task.py current>`. Read context: jsonl entries -> `prd.md` -> `design.md if present` -> `implement.md if present`.
+In each brief, name the task's entry point or artifact, input, expected result, and task evidence file. Tell each worker to load step 2.1 (implement) or 2.2 (check) with `get_context.py --mode phase --step` and apply its evidence rules.
+Apply the writing rules in step 1.1 to all Trellis records through archive and journal entry. Include these rules in briefs for agents who write or review records.
 [/workflow-state:in_progress]
 
 <!-- Per-turn breadcrumb: shown while status='in_progress' when
@@ -249,6 +262,8 @@ Dispatch prompt starts with `Active task: <task path from task.py current>`. Rea
 Flow: `trellis-before-dev` -> edit -> `trellis-check` -> validation -> `trellis-update-spec` -> commit (Phase 3.4) -> `/trellis:finish-work`.
 Do not dispatch implement/check sub-agents in inline mode.
 Read context: `prd.md` -> `design.md if present` -> `implement.md if present`, plus relevant spec/research loaded by skills.
+Resume at the first unfinished step. Use the task evidence file and steps 2.1–2.2 to identify any missing checks.
+Apply the writing rules in step 1.1 to all Trellis records through archive and journal entry.
 [/workflow-state:in_progress-inline]
 
 ### Phase 3: Finish
@@ -268,7 +283,8 @@ Read context: `prd.md` -> `design.md if present` -> `implement.md if present`, p
      channel as the live blocks. -->
 
 [workflow-state:completed]
-Code committed. Run `/trellis:finish-work`; if dirty, return to Phase 3.4 first.
+If this task has pending work changes, return to step 3.4. Otherwise run `/trellis:finish-work`.
+Apply the writing rules in step 1.1 to archive summaries, handoffs, and journal entries.
 [/workflow-state:completed]
 
 ### Rules
@@ -285,7 +301,7 @@ When a user request matches one of these intents inside an active task, route fi
 
 [Claude Code, Cursor, OpenCode, codex-sub-agent, Kiro, Gemini, Qoder, CodeBuddy, Copilot, Droid, Pi, Oh My Pi, ZCode, Snow, Reasonix, Trae, Grok, Kimi Code]
 
-- Planning or unclear requirements -> `trellis-brainstorm`.
+- Open or changed requirements -> `trellis-brainstorm` (1.1). Ready plan -> review or approval (1.4).
 - `in_progress` implementation/check -> dispatch `trellis-implement` / `trellis-check`.
 - Repeated debugging -> `trellis-break-loop`; spec updates -> `trellis-update-spec`.
 
@@ -293,7 +309,7 @@ When a user request matches one of these intents inside an active task, route fi
 
 [codex-inline, Kilo, Antigravity, Devin, DeepSeek Harness]
 
-- Planning or unclear requirements -> `trellis-brainstorm`.
+- Open or changed requirements -> `trellis-brainstorm` (1.1). Ready plan -> review or approval (1.4).
 - Before editing -> `trellis-before-dev`; after editing -> `trellis-check`.
 - Repeated debugging -> `trellis-break-loop`; spec updates -> `trellis-update-spec`.
 
@@ -340,16 +356,39 @@ Skip when `python3 ./.trellis/scripts/task.py current --source` already points t
 
 #### 1.1 Requirement exploration `[required · repeatable]`
 
-Load the `trellis-brainstorm` skill and explore requirements interactively with the user per the skill's guidance.
+Use `trellis-brainstorm` for open requirements. An acknowledgement of a recorded fact requires no edits.
+Once requirements are settled, complete any required context setup and proceed to step 1.4.
 
-The brainstorm skill will guide you to:
-- Ask one question at a time
-- Prefer researching over asking the user
-- Prefer offering options over open-ended questions
-- Update `prd.md` immediately after each user answer
-- Split large scopes into a parent task plus child tasks when the deliverables can be verified independently
-- Keep `prd.md` focused on requirements and acceptance criteria
-- For complex tasks, produce `design.md` and `implement.md` before implementation starts
+**Writing rules for Trellis records**
+
+Apply these rules to all new or revised Trellis prose. This includes planning documents, research notes, implementation and verification records, retrospectives, project specs, handoffs, archive summaries, and session journals. Use the project language. Preserve quotations, commands, identifiers, official names, raw evidence, and generated fields. Moving a task to the archive preserves its existing records.
+
+- For English instructions, use the imperative. Limit each sentence to 20 words. Give one instruction per sentence unless actions must occur together. Put a necessary condition first, followed by a comma and the instruction.
+- For English descriptions, explain one idea per sentence. Limit each sentence to 25 words. Use the counting rules in section 8 for both limits. Keep necessary articles such as `a`, `an`, and `the`.
+- Use each general word with an approved meaning and part of speech. Use the same technical term for the same item. Technical nouns and verbs may qualify under section 1. If a word is uncertain, consult the [ASD-STE100 Issue 9 dictionary](https://www.asd-ste100.org/assets/files/ASD-STE100_ISSUE9.pdf) or a local copy. If it is unavailable, complete the other checks and record which words still need review.
+- For Chinese, use short sentences. Give one idea in each sentence. Use one term for each concept. Use one main action in each instruction.
+- Define each acceptance condition once in the PRD. Give its observable outcome and any exceptions that require judgment. Reference the condition from the design and the implementation plan. Put solution constraints in the design. For each implementation action, name the check that shows completion. Before replacing a written rule with a check, verify that the check rejects a case that violates the rule.
+
+- Consult available evidence before asking a question. Ask once for the next unresolved user decision and wait for the answer.
+- When a decision changes, replace the superseded clause in place. Keep a reason when it still affects the work.
+- For complex tasks, produce `design.md` and `implement.md` before implementation starts.
+
+**Choose planning methods for this task**
+
+Select each method independently. Follow the user's request to use or skip either method.
+Record an explicit skip in the plan and honor it when you resume the task.
+
+- Select `prototype` when at least two feasible approaches remain and the existing evidence cannot decide between them. Run a short comparison only if its result could change the choice (step 1.2).
+- Select `feature` for complex changes that require agreement across modules on data, state transitions, or interfaces. Define that agreement in `design.md`. In `implement.md`, identify prerequisites, independent work, shared writes, and the smallest safe split.
+- If neither applies, continue ordinary planning. A fix with a known cause can use the existing defect checks.
+
+If the project has the selected `trellis-poteto-mode` playbooks, record the selection before loading them.
+Write one standalone header at the top of `design.md` (use `prd.md` for lightweight tasks):
+`Execution method: trellis-poteto-mode (<playbook>)`. Replace `<playbook>` with `prototype`, `feature`, or `prototype -> feature`.
+Update the existing header when the selection changes. Remove it when no method remains selected.
+Remove obsolete playbook entries from the context manifests.
+Read the installed skill and the playbook for the current step.
+If the playbooks are unavailable, record the decision in ordinary planning prose and follow the instructions here.
 
 When considering a parent/child split:
 - Use a parent task when one request contains several independently verifiable deliverables.
@@ -358,15 +397,21 @@ When considering a parent/child split:
 - Parent/child structure is not a dependency system. If child B depends on child A, write that ordering in child B's `prd.md` / `implement.md`.
 - Start the child task that owns the next deliverable. Do not start the parent unless the parent itself has direct implementation work.
 
-Return to this step whenever requirements change and revise the relevant artifact.
-
 #### 1.2 Research `[optional · repeatable]`
 
-Research can happen at any time during requirement exploration. It isn't limited to local code — you can use any available tool (MCP servers, skills, web search, etc.) to look up external information, including third-party library docs, industry practices, API references, etc.
+When you write or delegate research notes, apply the writing rules in step 1.1. Link each finding to its source.
+
+Use existing research first. If a decision still needs evidence, identify the missing observation and investigate it.
+
+If research uncovers a design choice that needs an experiment, update the selection in step 1.1.
+For a selected prototype, run the comparison in the main session. Create a fresh temporary directory for each run.
+Compare the approaches on the same representative input. Keep production source files untouched.
+Record the results, trade-offs, and decision in `{TASK_DIR}/research/`. Link the report from the plan.
+Return to planning after the experiment. Use the feature playbook only if step 1.1 also selected it.
 
 [Claude Code, Cursor, OpenCode, codex-sub-agent, Kiro, Gemini, Qoder, CodeBuddy, Copilot, Droid, Pi, Oh My Pi, ZCode, Snow, Reasonix, Trae, Grok, Kimi Code]
 
-Spawn the research sub-agent:
+For other research, spawn the research sub-agent:
 
 - **Agent type**: `trellis-research`
 - **Task description**: Research <specific question>
@@ -385,8 +430,6 @@ Do the research in the main session directly and write findings into `{TASK_DIR}
 - Record third-party library usage examples, API references, version constraints in files
 - Note relevant spec file paths you discovered for later reference
 
-Brainstorm and research can interleave freely — pause to research a technical question, then return to talk with the user.
-
 **Key principle**: Research output must be written to files, not left only in the chat. Conversations get compacted; files don't.
 
 #### 1.3 Configure context `[required · once]`
@@ -395,6 +438,8 @@ Brainstorm and research can interleave freely — pause to research a technical 
 
 Curate `implement.jsonl` and `check.jsonl` so the Phase 2 sub-agents get the right spec/research context. These files were seeded on `task create` with a single self-describing `_example` line; your job here is to fill in real entries.
 
+In `implement.md` (or the acceptance criteria in a PRD-only task), identify the entry point or artifact, a representative input, and the expected result. Both agent roles receive this task context.
+
 **Location**: `{TASK_DIR}/implement.jsonl` and `{TASK_DIR}/check.jsonl` (already exist).
 
 **Format**: one JSON object per line — `{"file": "<path>", "reason": "<why>"}`. Paths are repo-root relative.
@@ -402,6 +447,9 @@ Curate `implement.jsonl` and `check.jsonl` so the Phase 2 sub-agents get the rig
 **What to put in**:
 - **Spec files** — `.trellis/spec/<package>/<layer>/index.md` and any specific guideline files (`error-handling.md`, `conventions.md`, etc.) relevant to this task
 - **Research files** — `{TASK_DIR}/research/*.md` that the sub-agent will need to consult
+
+For a selected feature, include the installed `playbooks/feature.md` in both manifests when available.
+Include the prototype report in both manifests if its decision affects implementation or verification.
 
 **What NOT to put in**:
 - Code files (`src/**`, `packages/**/*.ts`, etc.) — those are read by the sub-agent during implementation, not pre-registered here
@@ -446,7 +494,13 @@ Skip this step. Context is loaded directly by the `trellis-before-dev` skill in 
 
 #### 1.4 Activate task `[required · once]`
 
-After artifact review, flip the task status to `in_progress`:
+Apply the PRD Convergence Pass to the first complete plan. Reuse the review for an unchanged plan.
+After a material change, review the affected clauses and references. The revised plan needs fresh approval.
+Resolve conflicts. Check the current decision, next action, and acceptance condition.
+Record the step 1.1 writing sample and open vocabulary checks in the existing final summary.
+Check the summary and conversation for approval. If approval is missing, present the summary and ask once.
+While the request is pending, answer status questions or acknowledgements without reopening review.
+After explicit implementation approval of the current reviewed plan, activate it once:
 
 ```bash
 python3 ./.trellis/scripts/task.py start <task-dir>
@@ -463,6 +517,7 @@ If `task.py start` errors with a session-identity message (no context key from h
 | Condition | Required |
 |------|:---:|
 | `prd.md` exists | ✅ |
+| The planning summary records the step 1.4 writing review after the PRD Convergence Pass | ✅ |
 | User confirms task should enter implementation | ✅ |
 | `task.py start` has been run (status = in_progress) | ✅ |
 | `research/` has artifacts (complex tasks) | recommended |
@@ -483,12 +538,25 @@ Goal: turn reviewed planning artifacts into code that passes quality checks.
 
 #### 2.1 Implement `[required · repeatable]`
 
+If the plan selects `feature` or `prototype -> feature`, implement the approved data model within the planned work boundaries.
+For that selection, apply the installed feature playbook when available. Include the selected constraints in any worker brief.
+For a prototype-only plan, continue with the usual checks below.
+
+On resume, continue from the first incomplete change or missing observation.
+In the brief, specify the entry point or artifact, input, expected result, and evidence file.
+Use the existing validation record or `{TASK_DIR}/validation.md`. Follow step 1.1 when recording results.
+
+- For new or changed behavior, run a representative input through the normal entry point. Inspect the user-visible output or generated artifact against the acceptance criteria.
+- For a defect, reproduce the failure at its original entry point. Before editing, use a trace or controlled comparison to identify the cause. Change what the evidence supports. Repeat the original steps and save short verbatim excerpts of both observations (or capture the visible states). Redact any secrets. A unit test only proves the behavior it exercised.
+- For a shared contract, follow the data to an affected consumer, including serialized fields, stored records, or external readers that a symbol search can miss. Name the assumption that protects compatibility. Test it with a real consumer or existing data.
+- For content, inspect the artifact against its approved domain criteria.
+
 [Claude Code, Cursor, OpenCode, codex-sub-agent, CodeBuddy, Droid, Pi, ZCode, Snow, Oh My Pi]
 
 Spawn the implement sub-agent:
 
 - **Agent type**: `trellis-implement`
-- **Task description**: Implement the reviewed task artifacts, consulting materials under `{TASK_DIR}/research/`; finish by running project lint and type-check
+- **Task description**: Run `python3 .trellis/scripts/get_context.py --mode phase --step 2.1`. Apply its evidence rules to the entry point or artifact named in this brief. Implement the reviewed task using `{TASK_DIR}/research/`, save the observations to the specified task file, and run project lint and type-check.
 - **Dispatch prompt guard**: The prompt MUST start with `Active task: <task path>`, then tell the spawned agent it is already the `trellis-implement` sub-agent and must implement directly, not spawn another `trellis-implement` / `trellis-check`.
 
 The platform hook/plugin auto-handles:
@@ -503,7 +571,7 @@ The platform hook/plugin auto-handles:
 Spawn the implement sub-agent:
 
 - **Agent type**: `trellis-implement`
-- **Task description**: Implement the reviewed task artifacts, consulting materials under `{TASK_DIR}/research/`; finish by running project lint and type-check
+- **Task description**: Run `python3 .trellis/scripts/get_context.py --mode phase --step 2.1`. Apply its evidence rules to the entry point or artifact named in this brief. Implement the reviewed task using `{TASK_DIR}/research/`, save the observations to the specified task file, and run project lint and type-check.
 - **Dispatch prompt guard**: The prompt MUST start with `Active task: <task path>`, then explicitly say the spawned agent is already `trellis-implement` and must implement directly without spawning another `trellis-implement` / `trellis-check`.
 
 The pull-based sub-agent definition auto-handles the context load requirement:
@@ -517,7 +585,7 @@ The pull-based sub-agent definition auto-handles the context load requirement:
 Spawn the implement sub-agent:
 
 - **Agent type**: `trellis-implement`
-- **Task description**: Implement the reviewed task artifacts, consulting materials under `{TASK_DIR}/research/`; finish by running project lint and type-check
+- **Task description**: Run `python3 .trellis/scripts/get_context.py --mode phase --step 2.1`. Apply its evidence rules to the entry point or artifact named in this brief. Implement the reviewed task using `{TASK_DIR}/research/`, save the observations to the specified task file, and run project lint and type-check.
 - **Dispatch prompt guard**: Tell the spawned agent it is already the `trellis-implement` sub-agent and must implement directly, not spawn another `trellis-implement` / `trellis-check`.
 
 The platform prelude auto-handles the context load requirement:
@@ -531,44 +599,55 @@ The platform prelude auto-handles the context load requirement:
 1. Load the `trellis-before-dev` skill to read project guidelines
 2. Read `{TASK_DIR}/prd.md`, then `design.md` if present, then `implement.md` if present
 3. Consult materials under `{TASK_DIR}/research/`
-4. Implement the code per reviewed artifacts
+4. Implement the reviewed task. Run the applicable checks above and save the observations to the task evidence file.
 5. Run project lint and type-check
 
 [/codex-inline, Kilo, Antigravity, Devin, DeepSeek Harness]
 
 #### 2.2 Quality check `[required · repeatable]`
 
+If the plan selects `feature` or `prototype -> feature`, verify the approved data model and acceptance criteria at the planned entry point.
+For that selection, apply the installed feature playbook when available. Include the selected constraints in any worker brief.
+For a prototype-only plan, continue with the usual checks below.
+
+Name the entry point, input, expected result, and evidence file in the brief. The reviewer verifies the implementation independently.
+Append new observations to the same task file (default `{TASK_DIR}/validation.md`). Check changed Trellis prose against step 1.1.
+On resume, reuse results covering the same reviewer role, implementation, scope, inputs, and environment. Run checks for relevant changes, missing coverage, planned samples, or a different hypothesis.
+
+- For new or changed behavior, use the normal entry point and inspect the result against the approved criteria. For defects, rerun the original reproduction and compare it with the recorded failure. A lower-level test alone leaves the original reproduction unproven.
+- For a shared contract, record the strongest evidence obtained: assertion, source location, reasoned exclusion, executed real-code check, or application observation. Run the affected consumer or exercise the real reader with existing data. Mark each untested compatibility assumption `unproven`, even if other checks passed.
+- For content, inspect the artifact against its approved domain criteria. For a blocked check, record `unproven`, the missing observation, and the condition for retry once. Continue independent work. If none remains, wait for that condition before retrying.
+
+Once the required reviewer has passed all checks for the current full scope, continue to Phase 3.
+Use the platform instructions below only for outstanding checks that can run.
+
 [Claude Code, Cursor, OpenCode, codex-sub-agent, Kiro, Gemini, Qoder, CodeBuddy, Copilot, Droid, Pi, Oh My Pi, ZCode, Snow, Reasonix, Trae, Grok, Kimi Code]
 
-Spawn the check sub-agent:
+For independent verification, dispatch the check sub-agent:
 
 - **Agent type**: `trellis-check`
-- **Task description**: Review all code changes against specs and task artifacts; fix any findings directly; ensure lint and type-check pass
+- **Task description**: Run `python3 .trellis/scripts/get_context.py --mode phase --step 2.2`. Repeat its applicable acceptance checks on the input and entry point or artifact named in this brief. Save your results in the specified task file. Review against specs and task artifacts, fix findings within scope, and run lint and type-check.
 - **Dispatch prompt guard**: The prompt MUST start with `Active task: <task path>`, then tell the spawned agent it is already the `trellis-check` sub-agent and must review/fix directly, not spawn another `trellis-check` / `trellis-implement`.
-
-The check agent's job:
-- Review code changes against specs
-- Review code changes against `prd.md`, `design.md` if present, and `implement.md` if present
-- Auto-fix issues it finds
-- Run lint and typecheck to verify
 
 [/Claude Code, Cursor, OpenCode, codex-sub-agent, Kiro, Gemini, Qoder, CodeBuddy, Copilot, Droid, Pi, Oh My Pi, ZCode, Snow, Reasonix, Trae, Grok, Kimi Code]
 
 [codex-inline, Kilo, Antigravity, Devin, DeepSeek Harness]
 
-Load the `trellis-check` skill and verify the code per its guidance:
+For outstanding inline checks, load `trellis-check` and verify:
 - Spec compliance
 - lint / type-check / tests
 - Cross-layer consistency (when changes span layers)
+- Rerun the task-specific acceptance checks above and save the results to the task evidence file.
 
-If issues are found → fix → re-check, until green.
+After a fix, rerun the affected check. For another failure, use step 2.3.
 
 [/codex-inline, Kilo, Antigravity, Devin, DeepSeek Harness]
 
-**Final pass (before Phase 3.4 commit)**: the last 2.2 of a task must run full-scope, not just on the latest implement chunk. List all affected packages with `python3 ./.trellis/scripts/get_context.py --mode packages`, then load each package's spec index Quality Check section. This catches cross-layer / multi-package issues a mid-iteration local 2.2 cannot.
+**Final pass before step 3.4**: cover the full task. Use `python3 ./.trellis/scripts/get_context.py --mode packages` and each affected package's Quality Check section. Run outstanding checks, including integration checks across packages. A completed full-scope review of the current changes satisfies this step.
 
 #### 2.3 Rollback `[on demand]`
 
+- After two fixes fail the same reproduction under one assumption, test that assumption before editing again. For an unchanged external blocker, use the retry condition in step 2.2.
 - `check` reveals a prd defect → return to Phase 1, fix `prd.md`, then redo 2.1
 - Implementation went wrong → revert code, redo 2.1
 - Need more research → research (same as Phase 1.2), write findings into `research/`
@@ -586,7 +665,7 @@ If this task involved repeated debugging (the same issue was fixed multiple time
 - Explain why earlier fixes failed
 - Propose prevention
 
-The goal is to capture debugging lessons so the same class of issue doesn't recur.
+Use step 1.1 to write the retrospective. Identify the observed cause and the evidence for it. Mark proposed prevention measures as proposals.
 
 #### 3.3 Spec update `[required · once]`
 
@@ -595,11 +674,11 @@ Load the `trellis-update-spec` skill and review whether this task produced new k
 - Pitfalls you hit
 - New technical decisions
 
-Update the docs under `.trellis/spec/` accordingly. Even if the conclusion is "nothing to update", walk through the judgment.
+Apply the writing rules in step 1.1 to new or revised project specs. State when each rule applies and how a reader can check it. Update the docs under `.trellis/spec/` accordingly. If the review finds nothing to update, proceed to step 3.4.
 
 #### 3.4 Commit changes `[required · once]`
 
-**Spec-sync preamble**: before drafting commits, ask: did this task fix a bug or surface non-obvious knowledge that should land in `.trellis/spec/` so future-you (or future-AI) doesn't repeat the mistake? If yes, return to Phase 3.3 first — spec writes belong in the same task's commit batch, not as a forgotten follow-up.
+Reuse the step 3.3 decision. Revisit it only for unchecked changes or a new finding.
 
 The AI drives a batched commit of this task's code changes so `/finish-work` can run cleanly afterwards. Goal: produce work commits FIRST, then bookkeeping (archive + journal) commits land after — never interleaved.
 
@@ -609,7 +688,7 @@ The AI drives a batched commit of this task's code changes so `/finish-work` can
    ```bash
    git status --porcelain
    ```
-   Snapshot every dirty path. If the working tree is clean, skip to 3.5.
+   If this task has no uncommitted work, continue to 3.5. Leave unrelated changes with their owner.
 
 2. **Learn commit style** from recent history (so drafted messages blend in):
    ```bash
@@ -652,6 +731,8 @@ The AI drives a batched commit of this task's code changes so `/finish-work` can
 #### 3.5 Wrap-up reminder
 
 After the above, remind the user they can run `/finish-work` to wrap up (archive the task, record the session).
+
+During wrap-up, apply step 1.1 to any handoff, archive summary, and journal title, summary, or body you write. Check the prose before saving it or passing it to `add_session.py`. State the outcome, the evidence, and any open work. Keep this rule in effect after `task.py archive` clears the active task.
 
 ---
 

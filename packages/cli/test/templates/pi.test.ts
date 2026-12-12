@@ -3,9 +3,10 @@ import { createRequire } from "node:module";
 import { existsSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { mkdtempSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import vm from "node:vm";
 import ts from "typescript";
+import { getAllScripts, workflowMdTemplate } from "../../src/templates/trellis/index.js";
 import { collectPiTemplates } from "../../src/configurators/pi.js";
 import {
   getAllAgents,
@@ -300,8 +301,16 @@ describe("pi templates", () => {
     expect(extension).toContain('pi.on?.("tool_result"');
   });
 
-  it("keeps user input clean while persisting hidden runtime context", () => {
-    const root = createMinimalTrellisRoot();
+  it("keeps user input clean while persisting hidden runtime context", ({ onTestFinished }) => {
+    const root = mkdtempSync(join(tmpdir(), "trellis-pi-idle-"));
+    onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+    for (const [name, content] of getAllScripts()) {
+      const file = join(root, ".trellis", "scripts", name);
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, content);
+    }
+    writeFileSync(join(root, ".trellis", ".developer"), "name=test\n");
+    writeFileSync(join(root, ".trellis", "workflow.md"), workflowMdTemplate);
     const { trellisExtension } = loadExtensionInternals(root);
     const handlers = new Map<
       string,
@@ -366,11 +375,13 @@ describe("pi templates", () => {
       "Trellis SessionStart 已注入：workflow、当前任务状态、开发者身份、git 状态、active tasks、spec 索引已加载。",
     );
     expect(first.systemPrompt).toContain("<trellis-workflow>");
-    expect(first.systemPrompt).toContain("Phase 1: Plan");
+    const addedText = (first.systemPrompt ?? "").slice("BASE".length) + first.message.content;
+    expect([...addedText].length).toBeLessThanOrEqual(3140);
+    expect(first.systemPrompt).toContain("get_context.py --mode phase --step");
+    expect(first.systemPrompt).not.toContain("## Phase Index");
     expect(first.systemPrompt).toContain("No active Trellis task found");
     expect(first.systemPrompt).not.toContain("<workflow-state>");
-    // The system prompt carries startup's session-overview snapshot.
-    expect(first.systemPrompt).toContain("<session-overview>");
+    expect(first.systemPrompt).not.toContain("<session-overview>");
     expect(first.message).toEqual(
       expect.objectContaining({
         customType: "trellis-runtime-context",
@@ -387,25 +398,16 @@ describe("pi templates", () => {
     expect(first.message.content).toContain("Status: no_task");
     expect(first.message.content).toContain("<session-overview>");
 
-    const second = beforeAgentStart?.(
-      {
-        type: "before_agent_start",
-        prompt: "Continue",
-        systemPrompt: "BASE",
-        systemPromptOptions: {},
-      },
-      ctx,
-    ) as {
-      systemPrompt?: string;
-      message?: { customType?: string; content?: string; display?: boolean };
-    };
+    for (let turn = 1; turn < 10; turn++) {
+      const next = beforeAgentStart?.(
+        { type: "before_agent_start", prompt: "Continue", systemPrompt: "BASE" },
+        ctx,
+      ) as { systemPrompt?: string; message?: unknown };
 
-    // Provider prefix caches invalidate from byte 0 on any systemPrompt
-    // change, so later turns must return the exact same bytes as turn one.
-    expect(second.systemPrompt).toBe(first.systemPrompt);
-    // Unchanged runtime context is not re-sent: the persisted message from
-    // turn one is already in the session history.
-    expect(second.message).toBeUndefined();
+      // Keep the provider prefix stable and the runtime message in history once.
+      expect(next.systemPrompt).toBe(first.systemPrompt);
+      expect(next.message).toBeUndefined();
+    }
     expect(handlers.has("context")).toBe(true);
   });
 

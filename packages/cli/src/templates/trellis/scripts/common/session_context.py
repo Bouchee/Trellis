@@ -418,6 +418,34 @@ def _compare_versions(left: str, right: str) -> int | None:
     return _compare_prerelease(left_prerelease, right_prerelease)
 
 
+def idle_notice_seen(
+    repo_root: Path, platform: str, key: str | None, policy: str | None = None
+) -> bool:
+    """Remember only the idle policy digest. No policy resets the session."""
+    if not key:
+        return False
+    from hashlib import sha256
+    from .io import write_text_atomic
+
+    identity = sha256(os.fsencode(repo_root) + b"\0" + platform.encode() + b"\0" + key.encode())
+    runtime = repo_root / DIR_WORKFLOW / ".runtime"
+    marker = runtime / f"idle-{identity.hexdigest()}.marker"
+    try:
+        if runtime.is_symlink() or marker.is_symlink():
+            return False
+        if policy is None:
+            marker.unlink(missing_ok=True)
+            return False
+        digest = sha256(policy.encode()).hexdigest()
+        if marker.is_file() and marker.stat().st_size == len(digest) and marker.read_bytes() == digest.encode():
+            return True
+        runtime.mkdir(exist_ok=True)
+        write_text_atomic(marker, digest)
+    except OSError:
+        return False
+    return False
+
+
 def _update_marker_path(repo_root: Path, context_key: str | None = None) -> Path:
     """Path of the once-per-session marker that throttles the update check.
 

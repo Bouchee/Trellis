@@ -426,6 +426,11 @@ def _get_task_status(trellis_dir: Path, input_data: dict) -> str:
     active = _resolve_active_task(trellis_dir, input_data)
 
     if not active.task_path:
+        if _detect_platform(input_data) == "droid":
+            return (
+                "Status: NO ACTIVE TASK\n"
+                "Next-Action: Classify the request. Ask before task creation or planning. Honor prior consent or refusal."
+            )
         return (
             "Status: NO ACTIVE TASK\n"
             "Next-Action: Classify the current turn before creating any Trellis task. "
@@ -800,11 +805,18 @@ def _strip_breadcrumb_tag_blocks(content: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", stripped).strip()
 
 
-def _build_workflow_overview(workflow_path: Path) -> str:
-    """Inject only the compact Phase Index summary for SessionStart."""
+def _build_workflow_overview(workflow_path: Path, platform: str | None) -> str:
+    """Keep the phase index on demand for Droid."""
     content = read_file(workflow_path)
     if not content:
         return "No workflow.md found"
+
+    if platform == "droid":
+        return (
+            "Use .trellis/workflow.md. Load steps with "
+            "`python3 ./.trellis/scripts/get_context.py --mode phase --step <X.Y> --platform droid`. "
+            "Get plan approval before task.py start."
+        )
 
     out_lines = [
         "# Development Workflow - Session Summary",
@@ -857,9 +869,16 @@ def main():
     _persist_context_key_for_bash(context_key)
 
     platform = _detect_platform(hook_input)
-    if platform == "droid" and hook_input.get("calling_session_id"):
-        # Task children receive their instructions from the parent PreToolUse hook.
-        return
+    if platform == "droid":
+        if hook_input.get("calling_session_id"):
+            # Task children receive their instructions from the parent PreToolUse hook.
+            return
+        try:
+            from common.session_context import idle_notice_seen
+        except ImportError:
+            pass  # Projects with older scripts still receive full notices.
+        else:
+            idle_notice_seen(project_dir, platform, context_key)
 
     # Load config for scope filtering and legacy detection
     is_mono, packages, scope_config, task_pkg, default_pkg = _load_trellis_config(
@@ -890,7 +909,7 @@ Trellis compact SessionStart context. Use it to orient the session; load details
     output.write("\n</current-state>\n\n")
 
     output.write("<trellis-workflow>\n")
-    output.write(_build_workflow_overview(trellis_dir / "workflow.md"))
+    output.write(_build_workflow_overview(trellis_dir / "workflow.md", platform))
     output.write("\n</trellis-workflow>\n\n")
 
     output.write("<guidelines>\n")

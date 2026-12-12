@@ -420,56 +420,14 @@ def _build_compact_current_state(
     return "\n".join(lines)
 
 
-def _extract_range(content: str, start_header: str, end_header: str) -> str:
-    """Extract lines starting at `## start_header` up to (but excluding) `## end_header`."""
-    lines = content.splitlines()
-    start: "int | None" = None
-    end: int = len(lines)
-    start_match = f"## {start_header}"
-    end_match = f"## {end_header}"
-    for i, line in enumerate(lines):
-        stripped = line.strip()
-        if start is None and stripped == start_match:
-            start = i
-            continue
-        if start is not None and stripped == end_match:
-            end = i
-            break
-    if start is None:
-        return ""
-    return "\n".join(lines[start:end]).rstrip()
-
-
-_BREADCRUMB_TAG_RE = re.compile(
-    r"\[workflow-state:([A-Za-z0-9_-]+)\]\s*\n.*?\n\s*\[/workflow-state:\1\]",
-    re.DOTALL,
-)
-
-
-def _strip_breadcrumb_tag_blocks(content: str) -> str:
-    stripped = _BREADCRUMB_TAG_RE.sub("", content)
-    stripped = re.sub(r"<!--.*?-->", "", stripped, flags=re.DOTALL)
-    stripped = re.sub(r"^\[(?!/?workflow-state:)/?[^\]\n]+\]\s*\n?", "", stripped, flags=re.MULTILINE)
-    return re.sub(r"\n{3,}", "\n\n", stripped).strip()
-
-
 def _build_workflow_toc(workflow_path: Path) -> str:
-    """Inject only the compact Phase Index summary for SessionStart."""
-    content = read_file(workflow_path)
-    if not content:
+    if not read_file(workflow_path):
         return "No workflow.md found"
-
-    out_lines = [
-        "# Development Workflow - Session Summary",
-        "Full guide: .trellis/workflow.md. Step detail: `python3 ./.trellis/scripts/get_context.py --mode phase --step <X.Y>`.",
-        "",
-    ]
-
-    phases = _extract_range(content, "Phase Index", "Phase 1: Plan")
-    if phases:
-        out_lines.append(_strip_breadcrumb_tag_blocks(phases).rstrip())
-
-    return "\n".join(out_lines).rstrip()
+    return (
+        "Use .trellis/workflow.md. Load each step with "
+        "`python3 ./.trellis/scripts/get_context.py --mode phase --step <X.Y> --platform codex`. "
+        "Get plan approval before task.py start. Verify before completion."
+    )
 
 
 def main() -> None:
@@ -487,6 +445,12 @@ def main() -> None:
         project_dir = Path(".").resolve()
 
     configure_project_encoding(project_dir)
+    try:
+        from common.session_context import idle_notice_seen
+    except ImportError:
+        pass  # Projects with older scripts still receive full notices.
+    else:
+        idle_notice_seen(project_dir, "codex", _resolve_context_key(project_dir, hook_input))
 
     trellis_dir = project_dir / ".trellis"
     spec_index_paths = _collect_spec_index_paths(trellis_dir)
