@@ -1,15 +1,10 @@
-name: Publish to npm
+name: Publish legacy TypeScript packages to npm
 
-# Both event sources stay wired so a published GitHub Release and a raw
-# `v*` tag push both fire a publish. The shared release-preflight script
-# makes reruns idempotent: if a package version is already on npm it is
-# skipped, so duplicate triggers do not produce duplicate publishes.
+# GitHub Release events also include Rust releases. Only legacy tags may publish npm.
 on:
-  release:
-    types: [published]
   push:
     tags:
-      - "v*"
+      - 'v[0-9]*'
 
 concurrency:
   group: publish-${{ github.ref_name || github.ref }}

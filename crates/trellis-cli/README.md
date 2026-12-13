@@ -17,6 +17,14 @@ Install the CLI on each device. Exclude .trellis/.developer, .trellis/.runtime a
 
 Core commands and managed hooks run without Python or Node. Git operations require Git. Optional integrations use their own host or executable. Native channel post/messages exchanges local session messages. Native mem search reads project journals. Worker spawning, forum channels and private host transcript indexing remain outside this preview.
 
+## Versions and releases
+
+Use `trellis --version` for the program and `trellis version --json` for all three versions including the installed workspace. Cargo.toml sets the program version for both crates. The native assets/versions.json in trellis-core defines the supported workspace format and template revision. Regenerate native.mjs outputs when those change.
+
+- .trellis/.format-version is an integer schema marker. A missing marker is allowed for older projects. Unknown formats block writes even with --force. A native update can add the marker to a pre-marker native project.
+- .trellis/.version records the template revision and orders template migrations. A CLI-only patch does not change this file.
+- Rust preview tags use rust-v followed by the exact Cargo version. Only macOS ARM64 and Windows AMD64 artifacts are built. Legacy npm publishing uses numeric v tags. Do not publish a GitHub Release until the default branch also contains the isolated npm workflow.
+
 ## Development
 
 Build with `cargo build --locked`. The development binary is named trellis-rs. Run tests/portable.py with the executable path as its argument. The workflow runs compatibility checks on Linux, Windows and macOS before packaging only the two targets above. The legacy-fixtures feature is reserved for testing compatibility with the TypeScript templates.

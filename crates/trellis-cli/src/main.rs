@@ -12,6 +12,11 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Action {
+    /// Report program, supported workspace format and template versions.
+    Version {
+        #[arg(long)]
+        json: bool,
+    },
     /// Search project journals locally.
     Mem {
         #[command(subcommand)]
@@ -336,6 +341,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         Cli::parse()
     };
+    if let Action::Version { json } = cli.command {
+        let root = cwd.ancestors().find(|p| p.join(".trellis").is_dir());
+        let data = Bundle::load()?.versions(root)?;
+        if json {
+            println!("{data}");
+        } else {
+            println!(
+                "trellis {}  workspace format {}  templates {}",
+                env!("CARGO_PKG_VERSION"),
+                data["format"],
+                data["template"].as_str().unwrap_or_default()
+            );
+            if root.is_some() {
+                println!("Installed workspace {}", data["workspace"]);
+            }
+        }
+        return Ok(());
+    }
     if let Action::Update {
         force,
         skip_all,
@@ -424,9 +447,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .ancestors()
         .find(|p| p.join(".trellis").is_dir())
         .ok_or("No .trellis directory found")?;
+    trellis_core::project::check_format(root)?;
     let developer = trellis_core::developer(root);
     let (context, output, status, owner) = match cli.command {
-        Action::Init { .. } | Action::Update { .. } | Action::Hook { .. } => unreachable!(),
+        Action::Version { .. }
+        | Action::Init { .. }
+        | Action::Update { .. }
+        | Action::Hook { .. } => unreachable!(),
         Action::Mem { command } => return command.run(root),
         Action::Channel { command } => return command.run(root),
         Action::Linear { event } => {

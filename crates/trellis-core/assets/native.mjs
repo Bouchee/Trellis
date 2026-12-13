@@ -124,7 +124,18 @@ function compile(entries) {
 const groups = obj => Object.fromEntries(Object.entries(obj).map(([key,value])=>[key,compile(value)]));
 const portable={projects:groups(python3.projects),platforms:groups(python3.platforms)};
 const platforms=groups(updates.python3);
+const versions = JSON.parse(readFileSync(new URL("./versions.json", import.meta.url)));
+if (!Number.isSafeInteger(versions.format) || versions.format < 1 ||
+    !/^\d+\.\d+\.\d+(-[\w.-]+)?$/.test(versions.template)) throw new Error("Invalid native versions");
 const bodies=[...ids.keys()];
+const formatId = bodies.push(String(versions.format)) - 1;
+const templateId = bodies.push(versions.template) - 1;
+for (const project of Object.values(portable.projects)) {
+  if (!project[".trellis/.version"]) continue;
+  project[".trellis/.format-version"] = [formatId, true];
+  project[".trellis/.version"][0] = templateId;
+}
+updates.common.push(".trellis/.format-version");
 for(const set of [portable.projects,portable.platforms,platforms]){
   for(const [name,entries] of Object.entries(set)){
     for(const [path,[i]] of Object.entries(entries)){
@@ -132,6 +143,6 @@ for(const set of [portable.projects,portable.platforms,platforms]){
     }
   }
 }
-save("./templates.json.gz",{...meta,portable,strings:bodies});
+save("./templates.json.gz",{...meta,versions,portable,strings:bodies});
 save("./update.json.gz",{common:updates.common.filter(p=>!skip(p)),dirs:updates.dirs,migrations:updates.migrations,platforms,extra:[]});
 console.log(Object.keys(platforms).length+" platforms, "+bodies.length+" portable bodies");
