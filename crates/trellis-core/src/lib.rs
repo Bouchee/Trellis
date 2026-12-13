@@ -1,23 +1,8 @@
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, fs, io, path::Path};
 
-pub fn developer(root: &Path) -> Option<String> {
-    std::env::var("TRELLIS_DEVELOPER")
-        .ok()
-        .map(|s| s.trim().to_owned())
-        .filter(|s| !s.is_empty())
-        .or_else(|| {
-            fs::read_to_string(root.join(".trellis/.developer"))
-                .ok()?
-                .lines()
-                .find_map(|line| {
-                    line.trim()
-                        .strip_prefix("name=")
-                        .map(|s| s.trim().to_owned())
-                })
-                .filter(|s| !s.is_empty())
-        })
-}
+mod identity;
+pub use identity::{developer, init_developer};
 
 pub fn tasks(root: &Path, status: Option<&str>, owner: Option<&str>) -> io::Result<Vec<Value>> {
     let dir = root.join(".trellis/tasks");

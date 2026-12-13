@@ -10,11 +10,34 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Action {
+    Session {
+        #[command(subcommand)]
+        command: Box<SessionCommand>,
+    },
+    Developer {
+        #[command(subcommand)]
+        command: DeveloperCommand,
+    },
     Task {
         #[command(subcommand)]
         command: Box<TaskCommand>,
     },
-    Context(Output),
+    Context {
+        #[command(flatten)]
+        output: Output,
+        #[arg(short,long,value_parser=["default","record","packages","phase"])]
+        mode: Option<String>,
+        #[arg(long)]
+        step: Option<String>,
+        #[arg(long)]
+        platform: Option<String>,
+    },
+}
+
+#[derive(Subcommand)]
+enum DeveloperCommand {
+    Get,
+    Init { name: String },
 }
 
 #[derive(Subcommand)]
@@ -78,8 +101,40 @@ enum TaskCommand {
 
 #[derive(Args)]
 struct Output {
-    #[arg(long)]
+    #[arg(short, long)]
     json: bool,
+}
+
+#[derive(Subcommand)]
+enum SessionCommand {
+    Add {
+        #[arg(long)]
+        title: String,
+        #[arg(long, default_value = "-")]
+        commit: String,
+        #[arg(long)]
+        commit_subject: Vec<String>,
+        #[arg(long, default_value = "Session summary was not supplied.")]
+        summary: String,
+        #[arg(long)]
+        package: Option<String>,
+        #[arg(long)]
+        branch: Option<String>,
+        #[arg(long)]
+        change: Vec<String>,
+        #[arg(long)]
+        test: Vec<String>,
+        #[arg(long)]
+        next_step: Vec<String>,
+        #[arg(long)]
+        idempotency_key: Option<String>,
+        #[arg(long)]
+        no_commit: bool,
+        #[arg(long, conflicts_with = "stdin")]
+        content_file: Option<std::path::PathBuf>,
+        #[arg(long)]
+        stdin: bool,
+    },
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -91,7 +146,86 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .ok_or("No .trellis directory found")?;
     let developer = trellis_core::developer(root);
     let (context, output, status, owner) = match cli.command {
-        Action::Context(output) => (true, output, None, None),
+        Action::Session { command } => {
+            let SessionCommand::Add {
+                title,
+                commit,
+                commit_subject,
+                summary,
+                package,
+                branch,
+                change,
+                test,
+                next_step,
+                idempotency_key,
+                no_commit,
+                content_file,
+                stdin,
+            } = *command;
+            let extra = if stdin {
+                std::io::read_to_string(std::io::stdin())?
+            } else if let Some(path) = content_file {
+                std::fs::read_to_string(path)?
+            } else {
+                String::new()
+            };
+            let session = trellis_core::lifecycle::Session {
+                title,
+                commit,
+                commit_subject,
+                summary,
+                package,
+                branch,
+                change,
+                test,
+                next_step,
+                idempotency_key,
+                no_commit,
+                extra,
+            };
+            let number = trellis_core::lifecycle::Store::open(root)?.add_session(session)?;
+            println!("Session {number}");
+            return Ok(());
+        }
+        Action::Developer { command } => {
+            match command {
+                DeveloperCommand::Get => {
+                    println!("{}", developer.ok_or("Developer not initialized")?)
+                }
+                DeveloperCommand::Init { name } => {
+                    println!("{}", trellis_core::init_developer(root, &name)?)
+                }
+            }
+            return Ok(());
+        }
+        Action::Context {
+            output, mode: None, ..
+        } => (true, output, None, None),
+        Action::Context {
+            output,
+            mode: Some(mode),
+            step,
+            platform,
+        } => {
+            let store = trellis_core::lifecycle::Store::open(root)?;
+            if mode == "phase" {
+                match store.phase(step.as_deref(), platform.as_deref()) {
+                    Ok(text) => println!("{text}"),
+                    Err(e) => {
+                        eprintln!("{e}");
+                        std::process::exit(2);
+                    }
+                }
+            } else {
+                let data = store.snapshot(&mode)?;
+                if output.json {
+                    println!("{data}");
+                } else {
+                    println!("{}", store.render_context(&mode, &data)?);
+                }
+            }
+            return Ok(());
+        }
         Action::Task { command } => match *command {
             TaskCommand::List {
                 status,
