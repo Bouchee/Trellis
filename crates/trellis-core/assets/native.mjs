@@ -28,7 +28,6 @@ function nativeText(text) {
     .replace(/active_task\.py/g,"trellis task current")
     .replace(/task_context\.py/g,"trellis task validate")
     .replace(/task_utils\.py/g,"trellis task archive")
-    .replace("4. For script behavior needs, then edit `trellis`.","4. For runtime changes, edit the CLI source and rebuild the global executable.")
     .replace("Local runtime. It can be customized, but only after understanding the call chain.","Global executable. Make changes in the source repository.")
     .replace(/python3? (?:-X utf8 )?(?:\.\/)?\.trellis\/scripts\/hooks\/my_sync\.py/g, "my-sync")
     .replace(/python3? (?:-X utf8 )?(?:\.\/)?\.trellis\/scripts\/hooks\/linear_sync\.py/g, "trellis linear")
@@ -37,6 +36,10 @@ function nativeText(text) {
     .replace(/(?:\.trellis\/scripts\/)?common\/(?:active_task|session_context|task_store|task_context|task_utils)\.py/g,"trellis task --help")
     .replace(/\.trellis\/scripts\/inject-workflow-state\.py/g,"trellis hook inject-workflow-state")
     .replace(/\.trellis\/scripts\/?/g,"trellis")
+    .replace(/trelliscommon\/trellis /g,"trellis ")
+    .replace("4. For script behavior needs, then edit `trellis`.","4. For runtime changes, edit the CLI source and rebuild the global executable.")
+    .replace(/trellis task create ("<[^"]+>") (?!-d |--description )/g,'trellis task create $1 --description "<summary>" ')
+    .replace(/Create a fresh directory for each run, including retries\.[^\n]*\n+\x60{3}sh\nnode -p [^\n]*\n\x60{3}\n+Use the printed path/g,"Use the host's temporary-directory facility to create a fresh directory with a random suffix for each run, including retries. Use the resulting path")
     .replace(/session_context\.py/g,"trellis context")
     .replace(/inject-workflow-state\.py/g,"trellis hook inject-workflow-state")
     .replace(/ --last 80 \\\n\s*\| python3 -c [^\n]+/g," --last 80")
@@ -125,7 +128,7 @@ const bodies=[...ids.keys()];
 for(const set of [portable.projects,portable.platforms,platforms]){
   for(const [name,entries] of Object.entries(set)){
     for(const [path,[i]] of Object.entries(entries)){
-      if(/\.trellis\/scripts\/|python3? (?:-X utf8 )?.*?\.py\b|PYTHON_CMD|python3? (?:-X utf8 )?\\?\.[a-z]+\/hooks\//.test(bodies[i])) throw new Error(name+" nonportable "+path);
+      if(/trelliscommon\/|\bnode\s+-[pe]\b|\bnpx\s|\.trellis\/scripts\/|python3? (?:-X utf8 )?.*?\.py\b|PYTHON_CMD|python3? (?:-X utf8 )?\\?\.[a-z]+\/hooks\//.test(bodies[i])) throw new Error(name+" nonportable "+path);
     }
   }
 }
