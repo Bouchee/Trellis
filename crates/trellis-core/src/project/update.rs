@@ -301,6 +301,7 @@ impl Bundle {
                     .iter()
                     .cloned(),
             );
+        check_format(root)?;
         let installed = read(root, VERSION)?;
         let from = installed.as_deref().unwrap_or("unknown");
         let from = from.trim();
@@ -308,7 +309,7 @@ impl Bundle {
             .as_u64()
             .ok_or("Missing version")? as usize]
             .as_str()
-            .ok_or("Missing CLI version")?
+            .ok_or("Missing template version")?
             .trim();
         if version(from) > version(to) && !opts.allow_downgrade {
             return Ok(format!(

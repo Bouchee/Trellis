@@ -163,6 +163,7 @@ fn component(s: &str) -> Result<()> {
 
 impl<'a> Store<'a> {
     pub fn open(root: &'a Path) -> Result<Self> {
+        crate::project::check_format(root)?;
         let config_path = root.join(".trellis/config.yaml");
         if config_path.is_symlink() {
             return Err("Refusing linked config file: .trellis/config.yaml".into());

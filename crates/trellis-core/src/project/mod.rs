@@ -1,5 +1,7 @@
 //! Embedded, versioned project templates. See assets/generate.mjs.
 mod detect;
+mod versions;
+pub use versions::check_format;
 mod install;
 mod sources;
 pub use sources::Sources;
@@ -271,6 +273,7 @@ impl Bundle {
     }
 
     pub fn init(&self, root: &Path, options: Init<'_>) -> Result<usize> {
+        check_format(root)?;
         if !cfg!(feature = "legacy-fixtures")
             && checked(root, ".trellis/scripts/task.py")?.is_file()
         {
