@@ -42,7 +42,8 @@ const migrations = getAllMigrationVersions().sort(compareVersions).map(v => {
   const { version, breaking, recommendMigrate, migrations } = JSON.parse(readFileSync(file, "utf8"));
   return { version, breaking, recommendMigrate, migrations };
 });
-const output = JSON.stringify({ common, python: platforms("python"), python3: platforms("python3"), dirs, migrations, extra });
+const statusline = readFileSync(new URL("../../../packages/cli/src/templates/claude/hooks/statusline.py",import.meta.url),"utf8").replaceAll("\r\n","\n");
+const output = JSON.stringify({ statusline, common, python: platforms("python"), python3: platforms("python3"), dirs, migrations, extra });
 if (process.argv.includes("--check")) {
   if (gunzipSync(readFileSync(asset)).toString() !== output) throw new Error("Stale update assets");
 } else {

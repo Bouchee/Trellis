@@ -191,8 +191,15 @@ pub(super) fn apply(
     mut files: Files,
     force: bool,
     user: Option<&str>,
+    replace_spec: bool,
 ) -> Result<usize> {
     let mut tracked = hashes(root)?;
+    if replace_spec {
+        tracked
+            .as_object_mut()
+            .ok_or("Missing hashes")?
+            .retain(|k, _| !k.starts_with(".trellis/spec/"));
+    }
     let mut writes = BTreeMap::new();
     if let Some(name) = user {
         identity(&mut files, root, name)?;
@@ -220,6 +227,11 @@ pub(super) fn apply(
                 continue;
             } else if key == "AGENTS.md" {
                 text = managed_block(&fs::read_to_string(&path)?, &text)?;
+            } else if key.starts_with(".codex/agents/")
+                || key == ".claude/settings.json"
+                || key == ".github/copilot-instructions.md"
+            {
+                text = update::render(&key, &fs::read_to_string(&path)?, text).0;
             }
         }
         if managed {

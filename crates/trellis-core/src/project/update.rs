@@ -65,7 +65,7 @@ fn protected(path: &str) -> bool {
     .any(|name| under(path, &format!(".trellis/{name}")))
 }
 
-fn render(path: &str, current: &str, mut target: String) -> (String, bool) {
+pub(super) fn render(path: &str, current: &str, mut target: String) -> (String, bool) {
     if path == ".claude/settings.json" {
         if let (Ok(local), Ok(fresh)) = (
             serde_json::from_str::<Value>(current),
@@ -316,7 +316,22 @@ impl Bundle {
                 }
             }
         }
-        let files = self.configured(root, &assets, &hashes)?;
+        let mut files = self.configured(root, &assets, &hashes)?;
+        let config = read(root, ".trellis/config.yaml")?.unwrap_or_default();
+        let yaml: Value = serde_yaml_ng::from_str(&config)?;
+        let registry = sources::refresh(&mut files, &yaml)?;
+        if registry && receipt["__version"] == 2 {
+            if let Some(entries) = receipt["hashes"].as_object() {
+                for (key, value) in entries {
+                    if key.starts_with(".trellis/spec/")
+                        && files.contains_key(key)
+                        && value.is_string()
+                    {
+                        hashes[key] = value.clone();
+                    }
+                }
+            }
+        }
         // Prune in memory only. Unowned historical keys cannot authorize migration.
         let agents_owned = read(root, "AGENTS.md")?.is_none_or(|s| {
             s.contains("<!-- TRELLIS:START -->") && s.contains("<!-- TRELLIS:END -->")
@@ -345,8 +360,6 @@ impl Bundle {
             && manifests
                 .iter()
                 .any(|m| pending(m) && m["recommendMigrate"] == true);
-        let config = read(root, ".trellis/config.yaml")?.unwrap_or_default();
-        let yaml: Value = serde_yaml_ng::from_str(&config)?;
         let skip = |p: &str| !bypass && strings(&yaml["update"]["skip"]).any(|dir| under(p, dir));
         let mut plan = Plan {
             moves: vec![],
@@ -357,7 +370,7 @@ impl Bundle {
             repairs: 0,
         };
         for (path, (body, _)) in files {
-            if protected(&path) {
+            if protected(&path) && !(registry && path.starts_with(".trellis/spec/")) {
                 continue;
             }
             if skip(&path) {
