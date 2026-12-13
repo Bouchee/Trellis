@@ -12,13 +12,58 @@ struct Cli {
 enum Action {
     Task {
         #[command(subcommand)]
-        command: TaskCommand,
+        command: Box<TaskCommand>,
     },
     Context(Output),
 }
 
 #[derive(Subcommand)]
 enum TaskCommand {
+    Create {
+        title: String,
+        #[arg(short, long)]
+        slug: Option<String>,
+        #[arg(short, long)]
+        description: String,
+        #[arg(short, long)]
+        assignee: Option<String>,
+        #[arg(short, long, default_value = "P2")]
+        priority: String,
+        #[arg(long)]
+        parent: Option<String>,
+        #[arg(long)]
+        package: Option<String>,
+        #[arg(long)]
+        base_branch: Option<String>,
+        #[arg(long)]
+        meta: Vec<String>,
+        #[arg(long)]
+        no_start: bool,
+        #[arg(long)]
+        force: bool,
+    },
+    Start {
+        dir: String,
+        #[arg(long)]
+        allow_empty_context: bool,
+    },
+    Bind {
+        dir: String,
+    },
+    Current {
+        #[arg(long)]
+        json: bool,
+        #[arg(long)]
+        source: bool,
+    },
+    Finish,
+    Archive {
+        name: String,
+        #[arg(long)]
+        no_commit: bool,
+        #[arg(long)]
+        skip_branch_validation: bool,
+    },
     List {
         #[arg(short, long)]
         status: Option<String>,
@@ -47,33 +92,105 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let developer = trellis_core::developer(root);
     let (context, output, status, owner) = match cli.command {
         Action::Context(output) => (true, output, None, None),
-        Action::Task {
-            command:
-                TaskCommand::List {
-                    status,
-                    mine,
-                    assignee,
-                    output,
-                },
-        } => {
-            if mine && developer.is_none() {
-                if output.json {
-                    eprintln!(
-                        "{}",
-                        json!({"error":"No developer set","hint":"Set TRELLIS_DEVELOPER"})
-                    );
-                } else {
-                    eprintln!("No developer set. Set TRELLIS_DEVELOPER");
-                }
-                std::process::exit(1);
-            }
-            (
-                false,
-                output,
+        Action::Task { command } => match *command {
+            TaskCommand::List {
                 status,
-                if mine { developer.clone() } else { assignee },
-            )
-        }
+                mine,
+                assignee,
+                output,
+            } => {
+                if mine && developer.is_none() {
+                    if output.json {
+                        eprintln!(
+                            "{}",
+                            json!({"error":"No developer set","hint":"Set TRELLIS_DEVELOPER"})
+                        );
+                    } else {
+                        eprintln!("No developer set. Set TRELLIS_DEVELOPER");
+                    }
+                    std::process::exit(1);
+                }
+                (
+                    false,
+                    output,
+                    status,
+                    if mine { developer.clone() } else { assignee },
+                )
+            }
+            command => {
+                use trellis_core::lifecycle::{Create, Store};
+                let store = Store::open(root)?;
+                match command {
+                    TaskCommand::Create {
+                        title,
+                        slug,
+                        description,
+                        assignee,
+                        priority,
+                        parent,
+                        package,
+                        base_branch,
+                        meta,
+                        no_start,
+                        force,
+                    } => {
+                        println!(
+                            "{}",
+                            store.create(Create {
+                                title,
+                                slug,
+                                description,
+                                assignee,
+                                priority,
+                                parent,
+                                package,
+                                base_branch,
+                                meta,
+                                no_start,
+                                force
+                            })?
+                        );
+                    }
+                    TaskCommand::Start {
+                        dir,
+                        allow_empty_context,
+                    } => store.start(&dir, allow_empty_context)?,
+                    TaskCommand::Bind { dir } => store.bind(&dir)?,
+                    TaskCommand::Current { json, source } => {
+                        let state = store.current()?;
+                        let path = state["current_task"]["dir"].as_str();
+                        if json {
+                            println!("{state}");
+                        } else if source {
+                            println!(
+                                "Current task: {}\nSource: {}",
+                                path.unwrap_or("(none)"),
+                                state["source"].as_str().unwrap_or("none")
+                            );
+                            if state["stale"] == true {
+                                println!("State: stale");
+                            }
+                        } else if let Some(path) = path {
+                            println!("{path}");
+                        }
+                        if path.is_none() {
+                            std::process::exit(1);
+                        }
+                    }
+                    TaskCommand::Finish => store.finish()?,
+                    TaskCommand::Archive {
+                        name,
+                        no_commit,
+                        skip_branch_validation,
+                    } => println!(
+                        "{}",
+                        store.archive(&name, no_commit, skip_branch_validation)?
+                    ),
+                    TaskCommand::List { .. } => unreachable!(),
+                }
+                return Ok(());
+            }
+        },
     };
     let tasks = trellis_core::tasks(root, status.as_deref(), owner.as_deref())?;
     let branch = context
