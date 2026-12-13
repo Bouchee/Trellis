@@ -1,5 +1,6 @@
 //! Read-only planning. Neither installation nor migration writers run here.
 use super::*;
+mod transaction;
 use std::collections::BTreeSet;
 
 pub struct Preview {
@@ -132,7 +133,15 @@ struct Change {
     action: &'static str,
 }
 
+struct Migration {
+    source: String,
+    target: Option<String>,
+    digest: String,
+    existing: Option<String>,
+}
 struct Plan {
+    moves: Vec<Migration>,
+    blocked: Vec<String>,
     changes: Vec<Change>,
     migrations: BTreeSet<String>,
     skipped: Vec<String>,
@@ -264,7 +273,7 @@ impl Bundle {
         Ok(files)
     }
 
-    pub fn preview(mut self, root: &Path, opts: Preview) -> Result<String> {
+    pub fn update(mut self, root: &Path, opts: Preview, dry_run: bool) -> Result<String> {
         let assets: Value = serde_json::from_reader(GzDecoder::new(
             &include_bytes!("../../assets/update.json.gz")[..],
         ))?;
@@ -278,7 +287,8 @@ impl Bundle {
                     .iter()
                     .cloned(),
             );
-        let from = read(root, VERSION)?.unwrap_or_else(|| "unknown".into());
+        let installed = read(root, VERSION)?;
+        let from = installed.as_deref().unwrap_or("unknown");
         let from = from.trim();
         let to = self.0["strings"][self.host()["projects"]["fullstack"][VERSION][0]
             .as_u64()
@@ -291,8 +301,10 @@ impl Bundle {
                 "Downgrade {from} -> {to} blocked. Use --allow-downgrade. No files written."
             ));
         }
-        let receipt = read(root, RECEIPT)?
-            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        let raw_receipt = read(root, RECEIPT)?;
+        let receipt = raw_receipt
+            .as_deref()
+            .and_then(|text| serde_json::from_str::<Value>(text).ok())
             .unwrap_or_default();
         let mut hashes = json!({});
         if receipt["__version"] == 2 {
@@ -337,6 +349,8 @@ impl Bundle {
         let yaml: Value = serde_yaml_ng::from_str(&config)?;
         let skip = |p: &str| !bypass && strings(&yaml["update"]["skip"]).any(|dir| under(p, dir));
         let mut plan = Plan {
+            moves: vec![],
+            blocked: vec![],
             changes: vec![],
             skipped: vec![],
             migrations: BTreeSet::new(),
@@ -363,10 +377,10 @@ impl Bundle {
                 category: "",
                 action: "",
             };
-            (change.category, change.action) = match old {
+            (change.category, change.action) = match &old {
                 None if saved.is_some() => ("deleted", "preserve"),
                 None => ("new", "add"),
-                Some(text) if text == change.desired => {
+                Some(text) if text == &change.desired => {
                     if saved != change.previous.as_deref()
                         && (saved.is_some() || !change.path.contains(".gitignore"))
                     {
@@ -379,6 +393,11 @@ impl Bundle {
                 }
                 Some(_) => ("modified", opts.decision(false)),
             };
+            if change.action == "confirm" {
+                plan.blocked.push(change.path.clone());
+            }
+            // Raw hashes also detect line ending changes between planning and applying.
+            change.previous = old.as_deref().map(transaction::digest);
             plan.changes.push(change);
         }
         for manifest in manifests {
@@ -452,12 +471,42 @@ impl Bundle {
                         class
                     }
                 };
+                match status {
+                    "delete" | "auto" | "overwrite" => {
+                        plan.moves.push(Migration {
+                            source: src.into(),
+                            target: dest.map(str::to_owned),
+                            digest: transaction::fingerprint(root, src)?,
+                            existing: dest
+                                .filter(|_| target)
+                                .map(|p| transaction::fingerprint(root, p))
+                                .transpose()?,
+                        });
+                    }
+                    "conflict" | "confirm" => plan.blocked.push(src.into()),
+                    _ => {}
+                }
                 plan.migrations.insert(format!(
                     "{kind} {src} -> {} [{status}]",
                     dest.unwrap_or("-")
                 ));
             }
         }
-        Ok(plan.report(from, to))
+        if dry_run {
+            return Ok(plan.report(from, to));
+        }
+        if !opts.migrate
+            && from != "unknown"
+            && manifests
+                .iter()
+                .any(|m| pending(m) && m["breaking"] == true && m["recommendMigrate"] == true)
+            && plan
+                .migrations
+                .iter()
+                .any(|s| s.contains("requires --migrate"))
+        {
+            return Err("Breaking migration requires --migrate. Preview it with --dry-run".into());
+        }
+        plan.apply(root, hashes, installed, raw_receipt, to)
     }
 }

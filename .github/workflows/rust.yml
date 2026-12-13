@@ -56,3 +56,4 @@ jobs:
       - run: python crates/trellis-cli/tests/developer.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }}
       - run: python crates/trellis-cli/tests/project.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }} --compare
       - run: python crates/trellis-cli/tests/update.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }} --compare
+      - run: python crates/trellis-cli/tests/apply.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }}

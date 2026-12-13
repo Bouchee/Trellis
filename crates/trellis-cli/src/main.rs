@@ -12,8 +12,11 @@ struct Cli {
 enum Action {
     /// Preview project template updates without writing files.
     Update {
-        #[arg(long, required = true)]
+        #[arg(long)]
         dry_run: bool,
+        /// Apply non-conflicting changes without an interactive prompt.
+        #[arg(short, long)]
+        yes: bool,
         #[arg(short, long)]
         force: bool,
         #[arg(short, long)]
@@ -236,9 +239,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         create_new,
         migrate,
         allow_downgrade,
-        ..
+        dry_run,
+        yes,
     } = cli.command
     {
+        if !(dry_run || yes || force || skip_all || create_new) {
+            return Err("Use --dry-run to preview or --yes to apply; resolve conflicts with --force, --skip-all or --create-new".into());
+        }
         let options = trellis_core::project::Preview {
             force,
             skip_all,
@@ -250,7 +257,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("Error: Trellis not initialized in this directory. Run 'trellis init' first.");
             return Ok(());
         }
-        println!("{}", Bundle::load()?.preview(&cwd, options)?);
+        println!("{}", Bundle::load()?.update(&cwd, options, dry_run)?);
         return Ok(());
     }
     let root = cwd
