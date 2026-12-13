@@ -1471,7 +1471,7 @@ describe("configurePlatform", () => {
     // Skills (SKILL.md with frontmatter)
     const skillPath = path.join(
       tmpDir,
-      ".factory",
+      ".agents",
       "skills",
       "trellis-check",
       "SKILL.md",
@@ -1709,27 +1709,33 @@ describe("configurePlatform", () => {
     );
   });
 
+  it("shares all Droid skill files with Codex without private copies", () => {
+    const codexTemplates = collectPlatformTemplates("codex");
+    const droidTemplates = collectPlatformTemplates("droid");
+
+    expect(codexTemplates).toBeInstanceOf(Map);
+    expect(droidTemplates).toBeInstanceOf(Map);
+    for (const [file, content] of droidTemplates ?? []) {
+      expect(file.startsWith(".factory/skills/")).toBe(false);
+      if (file.startsWith(".agents/skills/")) {
+        expect(content, file).toBe(codexTemplates?.get(file));
+      }
+    }
+  });
+
   it("emits trellis-poteto-mode skill and playbooks byte-identically without unresolved placeholders", () => {
     const relFiles = [
       "trellis-poteto-mode/SKILL.md",
       "trellis-poteto-mode/playbooks/prototype.md",
       "trellis-poteto-mode/playbooks/feature.md",
     ];
-    const sharedAgentsPlatforms = ["codex", "gemini", "pi", "kimi", "dsh"] as const;
+    const sharedAgentsPlatforms = ["codex", "gemini", "pi", "kimi", "dsh", "droid"] as const;
     const codexTemplates = collectPlatformTemplates("codex");
-    const droidTemplates = collectPlatformTemplates("droid");
-
-    expect(codexTemplates).toBeInstanceOf(Map);
-    expect(droidTemplates).toBeInstanceOf(Map);
 
     for (const relFile of relFiles) {
       const codexContent = codexTemplates?.get(`.agents/skills/${relFile}`);
-      const droidContent = droidTemplates?.get(`.factory/skills/${relFile}`);
       expect(codexContent, `codex should emit ${relFile}`).toBeDefined();
-      expect(droidContent, `droid should emit ${relFile}`).toBeDefined();
       expect(codexContent).not.toContain("{{");
-      expect(droidContent).not.toContain("{{");
-      expect(droidContent).toBe(codexContent);
 
       for (const platform of sharedAgentsPlatforms) {
         const content = collectPlatformTemplates(platform)?.get(

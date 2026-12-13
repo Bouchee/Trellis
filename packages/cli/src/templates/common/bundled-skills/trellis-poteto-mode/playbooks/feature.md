@@ -20,7 +20,7 @@ Write all four headings below into `implement.md`. Keep every heading; write `n/
 
 ## 3. Context Registration (Step 1.3)
 
-Register the project's existing copy of this playbook (for example `.agents/skills/trellis-poteto-mode/playbooks/feature.md` or `.factory/skills/trellis-poteto-mode/playbooks/feature.md`) and any prototype report in `{TASK_DIR}/research/` into both `implement.jsonl` and `check.jsonl` via `task.py add-context`.
+Register the project's existing copy of this playbook (for example `.agents/skills/trellis-poteto-mode/playbooks/feature.md` or `.claude/skills/trellis-poteto-mode/playbooks/feature.md`) and any prototype report in `{TASK_DIR}/research/` into both `implement.jsonl` and `check.jsonl` via `task.py add-context`.
 
 ## 4. Implement, Check, And Record Evidence (Phase 2)
 

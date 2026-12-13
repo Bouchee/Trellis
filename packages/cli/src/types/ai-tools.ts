@@ -393,6 +393,7 @@ export const AI_TOOLS: Record<AITool, AIToolConfig> = {
     name: "Factory Droid",
     templateDirs: ["common", "droid"],
     configDir: ".factory",
+    supportsAgentSkills: true,
     cliFlag: "droid",
     defaultChecked: false,
     hasPythonHooks: true,

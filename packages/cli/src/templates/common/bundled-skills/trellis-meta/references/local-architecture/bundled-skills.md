@@ -52,7 +52,7 @@ All 21 platforms receive the full bundled-skill set:
 | Qoder | `.qoder/skills/<skill>/` |
 | Codebuddy | `.codebuddy/skills/<skill>/` |
 | Copilot | `.github/skills/<skill>/` |
-| Droid | `.factory/skills/<skill>/` |
+| Droid | `.agents/skills/<skill>/` |
 | Reasonix | `.reasonix/skills/<skill>/` |
 | ZCode | `.zcode/skills/<skill>/` |
 | Trae | `.trae/skills/<skill>/` |
