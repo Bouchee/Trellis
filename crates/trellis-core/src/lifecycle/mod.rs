@@ -1,6 +1,7 @@
 //! Native task lifecycle. Persist portable repository-relative references.
 mod archive;
 mod create;
+mod manage;
 mod session;
 pub use create::Create;
 
