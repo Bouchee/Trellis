@@ -1,0 +1,10 @@
+[package]
+name = "trellis-rs"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+trellis-core = { path = "../trellis-core" }
+serde_json.workspace = true
+clap = { version = "4", features = ["derive"] }

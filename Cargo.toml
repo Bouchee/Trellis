@@ -1,0 +1,6 @@
+[workspace]
+members = ["crates/trellis-core", "crates/trellis-cli"]
+resolver = "2"
+
+[workspace.dependencies]
+serde_json = "1"
