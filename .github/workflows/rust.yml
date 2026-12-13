@@ -70,6 +70,12 @@ jobs:
       - run: python crates/trellis-cli/tests/developer.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }}
       - run: python crates/trellis-cli/tests/project.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }}
       - run: python crates/trellis-cli/tests/versions.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }}
+      - run: python crates/trellis-cli/tests/migrate_native.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }}
+      - name: Verify offline signed update and rollback
+        if: runner.os != 'Linux'
+        env:
+          RUSTUP_TOOLCHAIN: stable
+        run: python crates/trellis-cli/tests/upgrade.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }}
       - run: python crates/trellis-cli/tests/portable.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }} target/shared.json
       - name: Prepare synthetic task and journals for native recipients
         if: runner.os == 'Linux'

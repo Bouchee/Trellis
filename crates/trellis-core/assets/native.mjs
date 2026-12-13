@@ -19,8 +19,9 @@ const updates = read("./legacy-update.json.gz");
 // Keep historical fingerprints without shipping the Python sources.
 const legacyScripts = {};
 for (const host of [python, python3]) {
-  for (const [path,[id,managed]] of Object.entries(host.projects.fullstack)) {
-    if (!managed || !path.startsWith(".trellis/scripts/")) continue;
+  const entries = [host.projects.fullstack, ...Object.values(host.platforms)].flatMap(Object.entries);
+  for (const [path,[id,managed]] of entries) {
+    if (!managed || !path.endsWith(".py")) continue;
     const digest = createHash("sha256").update(strings[id].replaceAll("\r\n","\n")).digest("hex");
     const hashes = legacyScripts[path] ??= [];
     if (!hashes.includes(digest)) hashes.push(digest);

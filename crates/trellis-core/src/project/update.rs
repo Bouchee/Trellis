@@ -2,6 +2,7 @@
 use super::*;
 mod transaction;
 use std::collections::BTreeSet;
+pub use transaction::restore_migration;
 
 pub struct Preview {
     pub force: bool,
@@ -76,7 +77,19 @@ pub(super) fn render(path: &str, current: &str, mut target: String) -> (String, 
                 .filter(|_| fresh.get("statusLine").is_none())
             {
                 if let Some(base) = target.trim_end().strip_suffix('}') {
-                    let pretty = serde_json::to_string_pretty(status)
+                    let mut status = status.clone();
+                    if !cfg!(feature = "legacy-fixtures")
+                        && matches!(
+                            status["command"].as_str(),
+                            Some(
+                                "python .claude/hooks/statusline.py"
+                                    | "python3 .claude/hooks/statusline.py"
+                            )
+                        )
+                    {
+                        status["command"] = json!("trellis hook statusline --platform claude");
+                    }
+                    let pretty = serde_json::to_string_pretty(&status)
                         .unwrap_or_default()
                         .replace('\n', "\n  ");
                     target = format!("{},\n  \"statusLine\": {pretty}\n}}\n", base.trim_end());
@@ -279,16 +292,84 @@ impl Bundle {
         Ok(files)
     }
 
+    fn plan_native_migration(&self, root: &Path, plan: &mut Plan, receipt: &Value) -> Result<()> {
+        // The original receipt is authoritative for hooks outside .trellis.
+        let receipts = &receipt["hashes"];
+        if receipt["__version"] != 2 || !receipts.is_object() {
+            return Err("Migration requires a valid v2 template receipt".into());
+        }
+        if !plan.skipped.is_empty() {
+            plan.blocked
+                .push("review update.skip before migration".into());
+        }
+        for change in &plan.changes {
+            if change.desired.contains(".trellis/scripts/")
+                || change.desired.contains("/hooks/statusline.py")
+                || change.category == "modified"
+                || change.category == "deleted"
+            {
+                plan.blocked.push(change.path.clone());
+            }
+        }
+        for (key, allowed) in self.0["legacyScripts"]
+            .as_object()
+            .ok_or("Missing legacy fingerprints")?
+        {
+            let path = checked(root, key)?;
+            if !path.try_exists()? {
+                continue;
+            }
+            if !path.is_file() || path.metadata()?.len() > 4194304 {
+                plan.blocked.push(key.clone());
+                continue;
+            }
+            let body = fs::read(&path)?;
+            let sum = std::str::from_utf8(&body).ok().map(hash);
+            if sum
+                .as_deref()
+                .is_some_and(|s| receipts[key] == s && strings(allowed).any(|h| h == s))
+            {
+                plan.moves.push(Migration {
+                    source: key.clone(),
+                    target: None,
+                    digest: format!("file:{:x}", Sha256::digest(&body)),
+                    existing: None,
+                });
+                plan.migrations.insert(format!("retire {key} [back up]"));
+            } else {
+                plan.blocked.push(key.clone());
+                plan.migrations
+                    .insert(format!("preserve {key} [modified or unconfirmed]"));
+            }
+        }
+        plan.blocked.sort();
+        plan.blocked.dedup();
+        Ok(())
+    }
+
     pub fn update(mut self, root: &Path, opts: Preview, dry_run: bool) -> Result<String> {
         #[cfg(feature = "legacy-fixtures")]
         let bytes = include_bytes!("../../assets/legacy-update.json.gz");
         #[cfg(not(feature = "legacy-fixtures"))]
         let bytes = include_bytes!("../../assets/update.json.gz");
-        if !cfg!(feature = "legacy-fixtures")
-            && !dry_run
-            && checked(root, ".trellis/scripts/task.py")?.is_file()
-        {
-            return Err("Legacy workspace requires migration.".into());
+        let legacy = !cfg!(feature = "legacy-fixtures")
+            && checked(root, ".trellis/scripts/task.py")?.is_file();
+        if legacy && checked(root, ".trellis/.format-version")?.try_exists()? {
+            return Err(
+                "Mixed native and legacy workspace; inspect task.py before migration".into(),
+            );
+        }
+        if legacy && !dry_run && !opts.migrate {
+            return Err(
+                "Legacy workspace requires migration. Preview with update --migrate --dry-run."
+                    .into(),
+            );
+        }
+        if legacy && (opts.force || opts.create_new || opts.skip_all || opts.allow_downgrade) {
+            return Err(
+                "Legacy migration requires conflict-free input. Use --migrate --dry-run first."
+                    .into(),
+            );
         }
         let assets: Value = serde_json::from_reader(GzDecoder::new(&bytes[..]))?;
         self.0["strings"]
@@ -334,7 +415,7 @@ impl Bundle {
         let mut files = self.configured(root, &assets, &hashes)?;
         let config = read(root, ".trellis/config.yaml")?.unwrap_or_default();
         let yaml: Value = serde_yaml_ng::from_str(&config)?;
-        let registry = sources::refresh(&mut files, &yaml)?;
+        let registry = !legacy && sources::refresh(&mut files, &yaml)?;
         if registry && receipt["__version"] == 2 {
             if let Some(entries) = receipt["hashes"].as_object() {
                 for (key, value) in entries {
@@ -428,7 +509,10 @@ impl Bundle {
             change.previous = old.as_deref().map(transaction::digest);
             plan.changes.push(change);
         }
-        for manifest in manifests {
+        if legacy {
+            self.plan_native_migration(root, &mut plan, &receipt)?;
+        }
+        for manifest in manifests.iter().filter(|_| !legacy) {
             let active = pending(manifest);
             for item in manifest["migrations"].as_array().into_iter().flatten() {
                 let src = item["from"].as_str().ok_or("Missing migration source")?;
@@ -521,7 +605,11 @@ impl Bundle {
             }
         }
         if dry_run {
-            return Ok(plan.report(from, to));
+            let mut report = plan.report(from, to);
+            if legacy && !plan.blocked.is_empty() {
+                report += &format!("\nBlocked migration: {}", plan.blocked.join(", "));
+            }
+            return Ok(report);
         }
         if !opts.migrate
             && from != "unknown"
