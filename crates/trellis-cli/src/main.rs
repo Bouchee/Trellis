@@ -3,6 +3,7 @@ use serde_json::json;
 use std::{env, io::Write, process::Command};
 
 #[derive(Parser)]
+#[command(name = "trellis", version, about = "Trellis native workspace CLI")]
 struct Cli {
     #[command(subcommand)]
     command: Action,
@@ -10,6 +11,14 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Action {
+    /// Read a platform event on stdin and emit its native response.
+    Hook {
+        #[arg(value_parser=["session-start","inject-workflow-state","inject-subagent-context","inject-shell-session-context","write-trellis-context","statusline"])]
+        event: String,
+        #[arg(long)]
+        platform: String,
+        mode: Option<String>,
+    },
     /// Optional Linearis integration for TASK_JSON_PATH lifecycle hooks.
     Linear {
         #[arg(value_parser=["create","start","archive","sync"])]
@@ -343,13 +352,70 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("{}", Bundle::load()?.update(&cwd, options, dry_run)?);
         return Ok(());
     }
+    if let Action::Hook {
+        event,
+        platform,
+        mode,
+    } = cli.command
+    {
+        use std::io::{IsTerminal, Read};
+        if env::var("TRELLIS_HOOKS").as_deref() == Ok("0")
+            || env::var("TRELLIS_DISABLE_HOOKS").as_deref() == Ok("1")
+        {
+            return Ok(());
+        }
+        let mut bytes = vec![];
+        if !std::io::stdin().is_terminal() {
+            std::io::stdin()
+                .take(4 * 1024 * 1024 + 1)
+                .read_to_end(&mut bytes)?;
+        }
+        let payload = if bytes.is_empty() {
+            json!({})
+        } else {
+            match serde_json::from_slice::<serde_json::Value>(&bytes) {
+                Ok(v) if v.is_object() => v,
+                _ => return Ok(()),
+            }
+        };
+        let hinted = payload["cwd"]
+            .as_str()
+            .map(std::path::Path::new)
+            .filter(|p| p.is_absolute());
+        let Some(root) = cwd
+            .ancestors()
+            .chain(hinted.into_iter().flat_map(|p| p.ancestors()))
+            .find(|p| p.join(".trellis").is_dir())
+        else {
+            return Ok(());
+        };
+        if env::var_os("TRELLIS_CONTEXT_ID").is_none() {
+            if let Some(id) = [
+                "session_id",
+                "sessionId",
+                "conversation_id",
+                "conversationId",
+                "thread_id",
+            ]
+            .iter()
+            .find_map(|k| payload[k].as_str().filter(|id| !id.is_empty()))
+            {
+                env::set_var("TRELLIS_CONTEXT_ID", format!("{platform}_{id}"));
+            }
+        }
+        let store = trellis_core::lifecycle::Store::open(root)?;
+        if let Some(message) = store.platform_hook(&event, &platform, mode.as_deref(), &payload)? {
+            println!("{message}")
+        }
+        return Ok(());
+    }
     let root = cwd
         .ancestors()
         .find(|p| p.join(".trellis").is_dir())
         .ok_or("No .trellis directory found")?;
     let developer = trellis_core::developer(root);
     let (context, output, status, owner) = match cli.command {
-        Action::Init { .. } | Action::Update { .. } => unreachable!(),
+        Action::Init { .. } | Action::Update { .. } | Action::Hook { .. } => unreachable!(),
         Action::Linear { event } => {
             let path = env::var_os("TASK_JSON_PATH").ok_or("Missing TASK_JSON_PATH")?;
             trellis_core::lifecycle::Store::open(root)?

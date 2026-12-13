@@ -233,7 +233,13 @@ impl Preview {
 
 impl Bundle {
     fn configured(&self, root: &Path, assets: &Value, hashes: &Value) -> Result<Files> {
-        let host = &assets[if cfg!(windows) { "python" } else { "python3" }];
+        let host = &assets[if !cfg!(feature = "legacy-fixtures") {
+            "platforms"
+        } else if cfg!(windows) {
+            "python"
+        } else {
+            "python3"
+        }];
         let mut files = self.expand(&self.host()["projects"]["fullstack"])?;
         let common: BTreeSet<_> = strings(&assets["common"]).collect();
         files.retain(|p, _| common.contains(p.as_str()));
@@ -274,9 +280,17 @@ impl Bundle {
     }
 
     pub fn update(mut self, root: &Path, opts: Preview, dry_run: bool) -> Result<String> {
-        let assets: Value = serde_json::from_reader(GzDecoder::new(
-            &include_bytes!("../../assets/update.json.gz")[..],
-        ))?;
+        #[cfg(feature = "legacy-fixtures")]
+        let bytes = include_bytes!("../../assets/legacy-update.json.gz");
+        #[cfg(not(feature = "legacy-fixtures"))]
+        let bytes = include_bytes!("../../assets/update.json.gz");
+        if !cfg!(feature = "legacy-fixtures")
+            && !dry_run
+            && checked(root, ".trellis/scripts/task.py")?.is_file()
+        {
+            return Err("Legacy workspace requires migration.".into());
+        }
+        let assets: Value = serde_json::from_reader(GzDecoder::new(&bytes[..]))?;
         self.0["strings"]
             .as_array_mut()
             .ok_or("Missing strings")?

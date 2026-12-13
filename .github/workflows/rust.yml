@@ -48,15 +48,56 @@ jobs:
       - run: pnpm build
       - run: node crates/trellis-core/assets/generate.mjs --check
       - run: node crates/trellis-core/assets/update.mjs --check
-      - run: rustup toolchain install stable --profile minimal
+      - run: node crates/trellis-core/assets/native.mjs --check
+      - run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+      - run: cargo +stable fmt --check
+      - run: cargo +stable clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo +stable test --workspace --locked
       - run: cargo +stable build --locked
       - run: python crates/trellis-cli/tests/parity.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }}
       - run: python crates/trellis-cli/tests/lifecycle.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }}
       - run: python crates/trellis-cli/tests/developer.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }}
+      - run: python crates/trellis-cli/tests/project.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }}
+      - run: python crates/trellis-cli/tests/portable.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }} target/shared.json
+      - name: Compare shared project paths and bytes against the portable reference
+        run: python -c "from pathlib import Path; import hashlib; assert hashlib.sha256(Path('target/shared.json').read_bytes()).hexdigest() == Path('crates/trellis-cli/tests/shared.sha256').read_text().strip()"
+      - run: python crates/trellis-cli/tests/apply.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }}
+      - run: python crates/trellis-cli/tests/sources.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }}
+      - run: python crates/trellis-cli/tests/manage.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }}
+      - run: cargo +stable build --locked --features trellis-rs/legacy-fixtures
       - run: python crates/trellis-cli/tests/project.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }} --compare
       - run: python crates/trellis-cli/tests/update.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }} --compare
       - run: python crates/trellis-cli/tests/apply.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }}
       - run: python crates/trellis-cli/tests/sources.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }}
       - run: python crates/trellis-cli/tests/handoff.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }}
       - run: python crates/trellis-cli/tests/manage.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }}
+
+  distribution:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/codex/trellis-rs'
+    needs: native
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            package: macos-arm64
+            executable: trellis-rs
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            package: windows-amd64
+            executable: trellis-rs.exe
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }}
+      - run: cargo +stable build --release --locked --target ${{ matrix.target }}
+      - run: python crates/trellis-cli/distribution/package.py target/${{ matrix.target }}/release/${{ matrix.executable }} target/dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trellis-${{ matrix.package }}
+          path: target/dist/
+          if-no-files-found: error

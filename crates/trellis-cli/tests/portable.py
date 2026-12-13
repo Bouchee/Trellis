@@ -1,0 +1,139 @@
+"""Black-box native workspace, simulated hosts and cross-device fixture exchange."""
+import gzip
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+exe = Path(sys.argv[1]).resolve()
+bundle = json.loads(gzip.decompress((Path(__file__).resolve().parents[2] /
+                    "trellis-core/assets/templates.json.gz").read_bytes()))
+tools = list(bundle["portable"]["platforms"])
+assert len(tools) >= 22
+env = {k: v for k, v in os.environ.items() if not k.startswith(("TRELLIS_", "GIT_"))}
+env.update(TRELLIS_CONTEXT_ID="codex_test", GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+
+
+def run(*flags, payload=None, context="codex_test", disabled=False):
+    variables = dict(env, TRELLIS_CONTEXT_ID=context)
+    if disabled:
+        variables["TRELLIS_DISABLE_HOOKS"] = "1"
+    proc = subprocess.run(["trellis", *flags], cwd=root, input=payload or "", env=variables,
+                          encoding="utf8", capture_output=True, timeout=25)
+    assert proc.returncode == 0, (flags, proc.stderr)
+    return proc.stdout.strip()
+
+
+def tree():
+    return {file.relative_to(root).as_posix(): file.read_bytes()
+            for file in root.rglob("*") if file.is_file()}
+
+
+def commands(value):
+    if isinstance(value, dict):
+        for k, v in value.items():
+            if k in ("command", "bash", "powershell") and isinstance(v, str) and v.startswith("trellis hook "):
+                yield v
+            else:
+                yield from commands(v)
+    if isinstance(value, list):
+        for v in value:
+            yield from commands(v)
+
+
+def inspect_project():
+    initial = tree()
+    assert not (root / ".trellis/scripts").exists()
+    for name, data in initial.items():
+        assert not name.endswith((".exe", ".dll", ".py", ".dylib", ".so", ".pyc")), name
+        assert not data.startswith((b"MZ", b"\x7fELF", b"\xcf\xfa\xed\xfe")), name
+        assert b".trellis/scripts/" not in data, name
+        assert not re.search(rb"\bpython3?\s+(?:-X|[./]|-c)", data), name
+    out = run("update", "--dry-run")
+    assert "Already up to date!" in out, out
+    run("update", "--yes")
+    assert initial == tree(), (tools, set(initial) ^ set(tree()), out)
+    return initial
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    base = Path(tmp)
+    bindir = base / "bin"
+    bindir.mkdir()
+    local = bindir / ("trellis.exe" if os.name == "nt" else "trellis")
+    shutil.copy2(exe, local)
+    env["PATH"] = str(bindir)
+    # Windows subprocess resolves unqualified commands against the parent PATH.
+    os.environ["PATH"] = str(bindir)
+    assert not any(shutil.which(x) for x in ["python", "python3", "node", "npm"])
+    root = base / "共享 project"
+    root.mkdir()
+    run("init", "--yes", "--user", "alice", "--codex", "--cursor", "--claude", "--with-statusline")
+    initial = inspect_project()
+    assert b"trellis context" in initial[".agents/skills/trellis-start/SKILL.md"]
+    assert "alice" == run("developer", "get")
+    assert "Phase Index" in run("context", "--mode", "phase", "--platform", "codex")
+    ref = run("task", "create", "Native task", "-d", "Portable project", "--no-start")
+    for kind in ["implement", "check"]:
+        run("task", "add-context", ref, kind, ".trellis/workflow.md", "test")
+    run("task", "validate", ref)
+    run("task", "start", ref)
+    assert run("task", "current") == ref
+    start = json.loads(run("hook", "session-start", "--platform", "codex", payload="{}"))
+    assert "Native task" in start["hookSpecificOutput"]["additionalContext"]
+    hook = ["hook", "inject-workflow-state", "--platform", "gemini"]
+    assert "BeforeAgent" in run(*hook, payload="{}")
+    assert not run(*hook, payload="bad")
+    assert not run(*hook, payload='{"prompt":"No-Trellis"}')
+    assert run(*hook, payload='{"prompt":"no-trellis-other"}')
+    assert not run(*hook, payload="{}", disabled=True)
+    assert "in_progress" in run("hook", "inject-workflow-state", "--platform", "kiro")
+    agent = json.loads(run("hook", "inject-subagent-context", "--platform", "codex",
+                           payload='{"agent_type":"trellis-implement"}'))
+    body = agent["hookSpecificOutput"]["additionalContext"]
+    assert "Portable project" in body and "workflow.md" in body, body[:200]
+    assert "Native task" in run("hook", "statusline", "--platform", "claude")
+    run("session", "add", "--title", "Portable journal", "--no-commit")
+    assert b"Portable journal" in (root / ".trellis/workspace/alice/journal-1.md").read_bytes()
+    # Replicate only shared project data. Device-local identity and sessions stay local.
+    other = base / "other"
+    shutil.copytree(root, other, ignore=shutil.ignore_patterns(".runtime", ".developer", ".current-task"))
+    root = other
+    run("developer", "init", "bob")
+    run("task", "bind", ref, context="codex_second")
+    assert run("task", "current", context="codex_second") == ref
+    assert "bob" == run("developer", "get")
+    assert b"Portable journal" in (root / ".trellis/workspace/alice/journal-1.md").read_bytes()
+    assert "Already up to date!" in run("update", "--dry-run")
+    assert all(tree()[k] == v for k, v in initial.items() if not k.startswith(
+        (".trellis/workspace/", ".trellis/.developer", ".trellis/tasks/")))
+    print("PASS isolated PATH, native CLI, session hooks and device handoff", flush=True)
+    all_commands = set()
+    digests = {}
+    for tool in tools:
+        root = base / tool
+        root.mkdir()
+        run("init", "--yes", "--user", "alice", "--" + tool)
+        files = inspect_project()
+        for key, body in sorted(files.items()):
+            if not key.startswith((".trellis/workspace/", ".trellis/tasks/", ".trellis/.developer")):
+                digests[tool + "/" + key] = hashlib.sha256(body).hexdigest()
+            if key.endswith((".json", ".kiro.hook")):
+                all_commands.update(commands(json.loads(body)))
+    for command in sorted(all_commands):
+        argv = command.split()[1:]
+        root = base / argv[argv.index("--platform") + 1]
+        output = run(*argv, payload=json.dumps({"session_id":"test","agent_type":"trellis-research",
+                     "command":"trellis task current","tool_input":{"subagent_type":"trellis-research","prompt":"Project"}}))
+        assert output, command
+        if "--platform kiro" not in command and "statusline" not in command:
+            json.loads(output)
+    assert len(all_commands) >= 30, sorted(all_commands)
+    print("PASS", len(tools), "platforms,", len(all_commands), "hook commands", flush=True)
+    if len(sys.argv) > 2:
+        Path(sys.argv[2]).write_bytes(json.dumps(digests, sort_keys=True, indent=2).encode())
