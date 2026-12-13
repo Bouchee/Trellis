@@ -10,6 +10,23 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Action {
+    /// Initialize a project with the bundled Trellis templates.
+    Init {
+        #[arg(short, long)]
+        yes: bool,
+        #[arg(short, long)]
+        user: Option<String>,
+        #[arg(short, long, conflicts_with = "skip_existing")]
+        force: bool,
+        #[arg(short, long)]
+        skip_existing: bool,
+        #[arg(long, conflicts_with = "no_monorepo")]
+        monorepo: bool,
+        #[arg(long)]
+        no_monorepo: bool,
+        #[arg(long)]
+        windsurf: bool,
+    },
     Session {
         #[command(subcommand)]
         command: Box<SessionCommand>,
@@ -138,14 +155,73 @@ enum SessionCommand {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let cli = Cli::parse();
+    use clap::{CommandFactory, FromArgMatches};
+    use trellis_core::project::{Bundle, Init};
     let cwd = env::current_dir()?;
+    let cli = if env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("init")) {
+        let bundle = Bundle::load()?;
+        let platforms = bundle.platforms()?;
+        let app = Cli::command().mut_subcommand("init", |mut cmd| {
+            for &flag in &platforms {
+                cmd = cmd.arg(
+                    clap::Arg::new(flag.to_owned())
+                        .long(flag.to_owned())
+                        .action(clap::ArgAction::SetTrue),
+                );
+            }
+            cmd
+        });
+        let matches = app.get_matches();
+        let args = matches.subcommand_matches("init").ok_or("Expected init")?;
+        let Action::Init {
+            yes,
+            user,
+            force,
+            skip_existing,
+            monorepo,
+            no_monorepo,
+            windsurf,
+        } = Cli::from_arg_matches(&matches)?.command
+        else {
+            unreachable!()
+        };
+        if !yes && !force && !skip_existing {
+            return Err(
+                "Use --yes, --skip-existing or --force for non-interactive initialization".into(),
+            );
+        }
+        let selected = platforms
+            .into_iter()
+            .filter(|flag| args.get_flag(flag) || (*flag == "devin" && windsurf))
+            .collect();
+        let mode = if monorepo {
+            Some(true)
+        } else if no_monorepo {
+            Some(false)
+        } else {
+            None
+        };
+        let count = bundle.init(
+            &cwd,
+            Init {
+                user,
+                force,
+                selected,
+                monorepo: mode,
+            },
+        )?;
+        println!("Initialized Trellis. Tracking {count} template files.");
+        return Ok(());
+    } else {
+        Cli::parse()
+    };
     let root = cwd
         .ancestors()
         .find(|p| p.join(".trellis").is_dir())
         .ok_or("No .trellis directory found")?;
     let developer = trellis_core::developer(root);
     let (context, output, status, owner) = match cli.command {
+        Action::Init { .. } => unreachable!(),
         Action::Session { command } => {
             let SessionCommand::Add {
                 title,

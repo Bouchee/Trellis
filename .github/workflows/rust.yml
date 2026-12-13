@@ -6,6 +6,9 @@ on:
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'crates/**'
+      - 'packages/cli/src/**'
+      - 'packages/cli/package.json'
+      - 'pnpm-lock.yaml'
       - '.trellis/scripts/**'
       - '.github/workflows/rust.yml'
   pull_request:
@@ -13,6 +16,9 @@ on:
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'crates/**'
+      - 'packages/cli/src/**'
+      - 'packages/cli/package.json'
+      - 'pnpm-lock.yaml'
       - '.trellis/scripts/**'
       - '.github/workflows/rust.yml'
   workflow_dispatch:
@@ -32,9 +38,19 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.32.1
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm build
+      - run: node crates/trellis-core/assets/generate.mjs --check
       - run: rustup toolchain install stable --profile minimal
       - run: cargo +stable test --workspace --locked
       - run: cargo +stable build --locked
       - run: python crates/trellis-cli/tests/parity.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }}
       - run: python crates/trellis-cli/tests/lifecycle.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }}
       - run: python crates/trellis-cli/tests/developer.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }}
+      - run: python crates/trellis-cli/tests/project.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }} --compare
