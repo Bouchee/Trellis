@@ -36,3 +36,4 @@ jobs:
       - run: cargo +stable test --workspace --locked
       - run: cargo +stable build --locked
       - run: python crates/trellis-cli/tests/parity.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }}
+      - run: python crates/trellis-cli/tests/lifecycle.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }}
