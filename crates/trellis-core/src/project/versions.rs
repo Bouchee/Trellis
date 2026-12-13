@@ -33,7 +33,69 @@ pub fn check_format(root: &Path) -> Result<()> {
     Ok(())
 }
 
+fn scan_scripts(
+    root: &Path,
+    dir: &str,
+    known: &Value,
+    receipts: &Value,
+    rows: &mut BTreeMap<String, String>,
+) -> Result<()> {
+    let base = checked(root, dir)?;
+    if !base.try_exists()? {
+        return Ok(());
+    }
+    if dir.matches('/').count() > 32 {
+        return Err("Script tree too deep".into());
+    }
+    for entry in fs::read_dir(base)? {
+        let entry = entry?;
+        let name = entry
+            .file_name()
+            .into_string()
+            .map_err(|_| "Invalid script name")?;
+        let key = format!("{dir}/{name}");
+        let path = checked(root, &key)?;
+        if entry.file_type()?.is_dir() {
+            scan_scripts(root, &key, known, receipts, rows)?;
+            continue;
+        }
+        let status = if !entry.file_type()?.is_file() || known.get(&key).is_none() {
+            "unknown"
+        } else if entry.metadata()?.len() > 4_194_304 {
+            "modified"
+        } else {
+            let body = fs::read(&path)?;
+            let digest = std::str::from_utf8(&body).ok().map(hash);
+            match digest {
+                Some(d) if strings(&known[&key]).any(|h| h == d) => {
+                    if receipts[&key].as_str() == Some(&d) {
+                        "verified"
+                    } else {
+                        "unconfirmed"
+                    }
+                }
+                _ => "modified",
+            }
+        };
+        rows.insert(key, status.into());
+    }
+    Ok(())
+}
+
 impl Bundle {
+    /// Read-only inventory. No classification authorizes deletion.
+    pub fn migration_check(&self, root: &Path) -> Result<Value> {
+        check_format(root)?;
+        let known = &self.0["legacyScripts"];
+        if !known.is_object() {
+            return Err("Requires native templates".into());
+        }
+        let receipts = install::hashes(root)?;
+        let mut rows = BTreeMap::new();
+        scan_scripts(root, ".trellis/scripts", known, &receipts, &mut rows)?;
+        Ok(json!({"scripts":rows,"read_only":true}))
+    }
+
     pub fn versions(&self, root: Option<&Path>) -> Result<Value> {
         let mut data = metadata()?;
         data["cli"] = json!(env!("CARGO_PKG_VERSION"));

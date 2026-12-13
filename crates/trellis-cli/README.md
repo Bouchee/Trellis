@@ -25,6 +25,12 @@ Use `trellis --version` for the program and `trellis version --json` for all thr
 - .trellis/.version records the template revision and orders template migrations. A CLI-only patch does not change this file.
 - Rust preview tags use rust-v followed by the exact Cargo version. Only macOS ARM64 and Windows AMD64 artifacts are built. Legacy npm publishing uses numeric v tags. Do not publish a GitHub Release until the default branch also contains the isolated npm workflow.
 
+## Upgrade and migration previews
+
+The archive includes manifest.json with the executable size and digest, commit, target platform and versions. This describes the build and does not authenticate its publisher. Automatic replacement is not enabled.
+
+Run `trellis migration-check` to inventory .trellis/scripts without executing scripts or changing files. The JSON distinguishes known historical content matching the local receipt (verified), known content lacking a matching receipt (unconfirmed), changed files at known paths (modified) and other paths (unknown). Any links or malformed receipt JSON stop the scan. This inventory does not authorize deletion or cover host hooks and skills.
+
 ## Development
 
 Build with `cargo build --locked`. The development binary is named trellis-rs. Run tests/portable.py with the executable path as its argument. The workflow runs compatibility checks on Linux, Windows and macOS before packaging only the two targets above. The legacy-fixtures feature is reserved for testing compatibility with the TypeScript templates.
