@@ -91,6 +91,54 @@ enum DeveloperCommand {
 
 #[derive(Subcommand)]
 enum TaskCommand {
+    AddContext {
+        dir: String,
+        file: String,
+        path: String,
+        reason: Option<String>,
+    },
+    ListContext {
+        dir: String,
+    },
+    Validate {
+        dir: String,
+    },
+    SetBranch {
+        dir: String,
+        branch: String,
+    },
+    SetBaseBranch {
+        dir: String,
+        base_branch: String,
+    },
+    SetScope {
+        dir: String,
+        scope: String,
+    },
+    SetMeta {
+        dir: String,
+        key: String,
+        value: String,
+    },
+    AddSubtask {
+        parent: String,
+        child: String,
+    },
+    RemoveSubtask {
+        parent: String,
+        child: String,
+    },
+    Rename {
+        name: String,
+        new_slug: String,
+        #[arg(long)]
+        dry_run: bool,
+    },
+    ListArchive {
+        month: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
     Create {
         title: String,
         #[arg(short, long)]
@@ -406,6 +454,51 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 use trellis_core::lifecycle::{Create, Store};
                 let store = Store::open(root)?;
                 match command {
+                    TaskCommand::AddContext {
+                        dir,
+                        file,
+                        path,
+                        reason,
+                    } => store.add_context(&dir, &file, &path, reason.as_deref())?,
+                    TaskCommand::ListContext { dir } => {
+                        println!("{}", store.context_entries(&dir, false)?)
+                    }
+                    TaskCommand::Validate { dir } => {
+                        println!("{}", store.context_entries(&dir, true)?)
+                    }
+                    TaskCommand::SetBranch { dir, branch } => {
+                        store.set_field(&dir, "branch", None, &branch)?
+                    }
+                    TaskCommand::SetBaseBranch { dir, base_branch } => {
+                        store.set_field(&dir, "base_branch", None, &base_branch)?
+                    }
+                    TaskCommand::SetScope { dir, scope } => {
+                        store.set_field(&dir, "scope", None, &scope)?
+                    }
+                    TaskCommand::SetMeta { dir, key, value } => {
+                        store.set_field(&dir, "meta", Some(&key), &value)?
+                    }
+                    TaskCommand::AddSubtask { parent, child } => {
+                        store.link(&parent, &child, true)?
+                    }
+                    TaskCommand::RemoveSubtask { parent, child } => {
+                        store.link(&parent, &child, false)?
+                    }
+                    TaskCommand::Rename {
+                        name,
+                        new_slug,
+                        dry_run,
+                    } => println!("{}", store.rename_task(&name, &new_slug, dry_run)?),
+                    TaskCommand::ListArchive { month, json } => {
+                        let entries = store.archived(month.as_deref())?;
+                        if json {
+                            println!("{}", json!({"tasks":entries}));
+                        } else {
+                            for item in entries {
+                                println!("{item}")
+                            }
+                        }
+                    }
                     TaskCommand::Create {
                         title,
                         slug,

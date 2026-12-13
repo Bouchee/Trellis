@@ -40,7 +40,7 @@ fn strings(value: &Value) -> impl Iterator<Item = &str> {
         .filter_map(Value::as_str)
 }
 
-fn checked(root: &Path, rel: &str) -> Result<PathBuf> {
+pub(crate) fn checked(root: &Path, rel: &str) -> Result<PathBuf> {
     let mut path = root.to_path_buf();
     for part in rel.split('/') {
         if part.is_empty()

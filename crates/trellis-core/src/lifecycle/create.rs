@@ -14,7 +14,7 @@ pub struct Create {
     pub force: bool,
 }
 
-fn slug(title: &str, explicit: Option<String>, prefix: &str) -> Result<String> {
+pub(super) fn slug(title: &str, explicit: Option<String>, prefix: &str) -> Result<String> {
     let s = if let Some(s) = explicit {
         if let Some(rest) = s.strip_prefix(&format!("{prefix}-")) {
             rest.to_owned()
