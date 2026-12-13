@@ -15,7 +15,9 @@ fn rows(file: &Path) -> Result<Vec<Value>> {
         let row: Value = serde_json::from_str(line)
             .map_err(|e| format!("{}:{} {e}", file.display(), index + 1))?;
         if !row.is_object() || row.get("_example").is_some() {
-            return Err(format!("Invalid context entry in {}:{}", file.display(), index + 1).into());
+            return Err(
+                format!("Invalid context entry in {}:{}", file.display(), index + 1).into(),
+            );
         }
         out.push(row);
     }

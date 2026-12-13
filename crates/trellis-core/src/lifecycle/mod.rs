@@ -1,7 +1,9 @@
 //! Native task lifecycle. Persist portable repository-relative references.
 mod archive;
 mod create;
+mod linear;
 mod manage;
+mod runner;
 mod session;
 pub use create::Create;
 
@@ -308,38 +310,19 @@ impl<'a> Store<'a> {
         self.root.join(TASKS).join(name).join("task.json")
     }
 
-    // Reuse Trellis's existing bounded process-tree runner only for configured hooks,
-    // routing any child output to stderr so CLI stdout stays clean.
     pub fn run_hook(&self, event: &str, path: &Path) {
         self.hook(event, path);
     }
 
     fn hook(&self, event: &str, path: &Path) {
-        if self.config["hooks"][event]
-            .as_array()
-            .is_none_or(|a| a.is_empty())
-        {
-            return;
-        }
-        let script="import sys; from pathlib import Path; sys.path.insert(0,'.trellis/scripts'); from common.task_utils import run_task_hooks; run_task_hooks(sys.argv[1],Path(sys.argv[2]),Path.cwd())";
-        let output = Command::new(if cfg!(windows) { "python" } else { "python3" })
-            .current_dir(self.root)
-            .args(["-c", script, event])
-            .arg(path)
-            .output();
-        match output {
-            Ok(out) => {
-                if !out.stdout.is_empty() {
-                    let _ = std::io::stderr().write_all(&out.stdout);
-                }
-                if !out.stderr.is_empty() {
-                    let _ = std::io::stderr().write_all(&out.stderr);
-                }
-                if !out.status.success() {
-                    eprintln!("Warning: failed to run {event} hooks");
+        if let Some(commands) = self.config["hooks"][event].as_array() {
+            for cmd in commands.iter().filter_map(Value::as_str) {
+                if let Err(error) =
+                    runner::run(self.root, path, cmd, std::time::Duration::from_secs(60))
+                {
+                    eprintln!("Warning: {event} hook failed: {error}");
                 }
             }
-            Err(_) => eprintln!("Warning: failed to run {event} hooks"),
         }
     }
 }
