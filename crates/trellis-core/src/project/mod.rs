@@ -1,6 +1,8 @@
 //! Embedded, versioned project templates. See assets/generate.mjs.
 mod detect;
 mod install;
+mod sources;
+pub use sources::Sources;
 mod update;
 pub use update::Preview;
 
@@ -27,6 +29,7 @@ pub struct Init<'a> {
     pub force: bool,
     pub selected: Vec<&'a str>,
     pub monorepo: Option<bool>,
+    pub sources: Sources,
 }
 
 fn strings(value: &Value) -> impl Iterator<Item = &str> {
@@ -282,6 +285,8 @@ impl Bundle {
         });
         let user = user.map(|s| s.trim().to_owned());
         self.onboarding(root, &mut files, user.as_deref())?;
-        install::apply(root, files, options.force, user.as_deref())
+        options
+            .sources
+            .install(root, files, options.force, user.as_deref())
     }
 }

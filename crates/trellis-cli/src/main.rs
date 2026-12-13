@@ -44,6 +44,20 @@ enum Action {
         no_monorepo: bool,
         #[arg(long)]
         windsurf: bool,
+        #[arg(short = 't', long)]
+        template: Option<String>,
+        #[arg(short = 'r', long)]
+        registry: Option<String>,
+        #[arg(long, conflicts_with = "overwrite")]
+        append: bool,
+        #[arg(long)]
+        overwrite: bool,
+        #[arg(long)]
+        workflow: Option<String>,
+        #[arg(long)]
+        workflow_source: Option<String>,
+        #[arg(long)]
+        with_statusline: bool,
     },
     Session {
         #[command(subcommand)]
@@ -199,6 +213,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             monorepo,
             no_monorepo,
             windsurf,
+            template,
+            registry,
+            append,
+            overwrite,
+            workflow,
+            workflow_source,
+            with_statusline,
         } = Cli::from_arg_matches(&matches)?.command
         else {
             unreachable!()
@@ -226,6 +247,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 force,
                 selected,
                 monorepo: mode,
+                sources: trellis_core::project::Sources {
+                    template,
+                    registry,
+                    append,
+                    overwrite,
+                    workflow,
+                    workflow_source,
+                    with_statusline,
+                },
             },
         )?;
         println!("Initialized Trellis. Tracking {count} template files.");
