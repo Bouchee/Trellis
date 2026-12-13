@@ -1,0 +1,463 @@
+//! Read-only planning. Neither installation nor migration writers run here.
+use super::*;
+use std::collections::BTreeSet;
+
+pub struct Preview {
+    pub force: bool,
+    pub skip_all: bool,
+    pub create_new: bool,
+    pub migrate: bool,
+    pub allow_downgrade: bool,
+}
+
+#[derive(Debug, Eq, PartialEq, Ord, PartialOrd)]
+enum Part {
+    Number(u64),
+    Text(String),
+}
+
+fn version(s: &str) -> (Vec<u64>, bool, Vec<Part>) {
+    let (base, pre) = s.split_once('-').unwrap_or((s, ""));
+    let mut nums: Vec<_> = base.split('.').map(|n| n.parse().unwrap_or(0)).collect();
+    while nums.last() == Some(&0) {
+        nums.pop();
+    }
+    let parts = pre
+        .split('.')
+        .map(|p| match p.parse::<u64>() {
+            Ok(n) if n.to_string() == p => Part::Number(n),
+            _ => Part::Text(p.into()),
+        })
+        .collect();
+    (nums, pre.is_empty(), parts)
+}
+
+fn read(root: &Path, path: &str) -> Result<Option<String>> {
+    let file = checked(root, path)?;
+    if !file.try_exists()? {
+        return Ok(None);
+    }
+    if !file.is_file() {
+        return Err(format!("Expected regular file: {path}").into());
+    }
+    Ok(Some(fs::read_to_string(file)?))
+}
+
+fn under(path: &str, dir: &str) -> bool {
+    let dir = dir.trim_end_matches('/');
+    path == dir
+        || path
+            .strip_prefix(dir)
+            .is_some_and(|tail| tail.starts_with('/'))
+}
+
+fn protected(path: &str) -> bool {
+    [
+        "workspace",
+        "tasks",
+        "spec",
+        ".developer",
+        ".current-task",
+        ".runtime",
+    ]
+    .iter()
+    .any(|name| under(path, &format!(".trellis/{name}")))
+}
+
+fn render(path: &str, current: &str, mut target: String) -> (String, bool) {
+    if path == ".claude/settings.json" {
+        if let (Ok(local), Ok(fresh)) = (
+            serde_json::from_str::<Value>(current),
+            serde_json::from_str::<Value>(&target),
+        ) {
+            if let Some(status) = local
+                .get("statusLine")
+                .filter(|_| fresh.get("statusLine").is_none())
+            {
+                if let Some(base) = target.trim_end().strip_suffix('}') {
+                    let pretty = serde_json::to_string_pretty(status)
+                        .unwrap_or_default()
+                        .replace('\n', "\n  ");
+                    target = format!("{},\n  \"statusLine\": {pretty}\n}}\n", base.trim_end());
+                }
+            }
+        }
+    }
+    let copilot = path == ".github/copilot-instructions.md";
+    if path == "AGENTS.md" || copilot {
+        let tag = if copilot {
+            "TRELLIS:COPILOT-GUIDANCE"
+        } else {
+            "TRELLIS"
+        };
+        let start = format!("<!-- {tag}:START -->");
+        let end = format!("<!-- {tag}:END -->");
+        if let Some((before, rest)) = current.split_once(&start) {
+            if let Some((body, after)) = rest.split_once(&end) {
+                let legacy = !copilot
+                    && hash(&format!("{start}{body}{end}"))
+                        == "c1f511b1cfc1902f2147da159f09cc51f380b0c9e341cdb3ac5dea5233f3e307";
+                return (format!("{before}{}{after}", target.trim()), legacy);
+            }
+        }
+        return (
+            format!("{}\n\n{}\n", current.trim_end(), target.trim()),
+            copilot,
+        );
+    }
+    if path.starts_with(".codex/agents/trellis-") && path.ends_with(".toml") {
+        if let Ok(doc) = toml::from_str::<Value>(current) {
+            let mut insert = String::new();
+            for key in ["model", "model_reasoning_effort"] {
+                if let Some(s) = doc[key].as_str().filter(|s| !s.is_empty()) {
+                    insert += &format!("{key} = {}\n", json!(s));
+                }
+            }
+            if let Some(at) = target
+                .find("sandbox_mode =")
+                .and_then(|i| target[i..].find('\n').map(|j| i + j + 1))
+            {
+                target.insert_str(at, &insert);
+            }
+        }
+    }
+    (target, false)
+}
+
+struct Change {
+    path: String,
+    previous: Option<String>,
+    desired: String,
+    category: &'static str,
+    action: &'static str,
+}
+
+struct Plan {
+    changes: Vec<Change>,
+    migrations: BTreeSet<String>,
+    skipped: Vec<String>,
+    repairs: usize,
+}
+
+impl Plan {
+    fn replaceable(&self, root: &Path, dir: &str, hashes: &Value) -> Result<bool> {
+        if protected(dir) || !checked(root, dir)?.is_dir() {
+            return Ok(false);
+        }
+        for entry in fs::read_dir(checked(root, dir)?)? {
+            let name = entry?
+                .file_name()
+                .into_string()
+                .map_err(|_| "Invalid migration path")?;
+            let path = format!("{dir}/{name}");
+            if checked(root, &path)?.is_dir() {
+                if !self.replaceable(root, &path, hashes)? {
+                    return Ok(false);
+                }
+            } else if !self
+                .changes
+                .iter()
+                .any(|c| c.path == path && c.category == "unchanged")
+            {
+                let Some(saved) = hashes[&path].as_str() else {
+                    return Ok(false);
+                };
+                if read(root, &path)?.is_none_or(|s| hash(&s) != saved) {
+                    return Ok(false);
+                }
+            }
+        }
+        Ok(true)
+    }
+
+    fn report(&self, from: &str, to: &str) -> String {
+        let mut lines = vec![format!("Dry run: {from} -> {to}")];
+        let mut unchanged = 0;
+        for item in &self.changes {
+            if item.category == "unchanged" {
+                unchanged += 1;
+                continue;
+            }
+            lines.push(format!("{} {} [{}]", item.category, item.path, item.action));
+        }
+        for path in &self.skipped {
+            lines.push(format!("skip {path} [update.skip]"));
+        }
+        lines.extend(self.migrations.iter().cloned());
+        let mut counts = BTreeMap::new();
+        for item in &self.changes {
+            *counts.entry(item.category).or_insert(0usize) += 1;
+        }
+        lines.push(format!(
+            "{} new, {} auto, {} modified, {} deleted, {} skipped, {} migration entries.",
+            counts.get("new").unwrap_or(&0),
+            counts.get("auto").unwrap_or(&0),
+            counts.get("modified").unwrap_or(&0),
+            counts.get("deleted").unwrap_or(&0),
+            self.skipped.len(),
+            self.migrations.len()
+        ));
+        if unchanged == self.changes.len() && self.migrations.is_empty() && from == to {
+            lines.push("Already up to date!".into());
+        }
+        lines.push(format!(
+            "{unchanged} unchanged, {} hash repairs pending. No files written.",
+            self.repairs
+        ));
+        lines.join("\n")
+    }
+}
+
+impl Preview {
+    fn decision(&self, migration: bool) -> &'static str {
+        if self.force {
+            "overwrite"
+        } else if self.skip_all {
+            "skip"
+        } else if self.create_new && !migration {
+            "create .new"
+        } else {
+            "confirm"
+        }
+    }
+}
+
+impl Bundle {
+    fn configured(&self, root: &Path, assets: &Value, hashes: &Value) -> Result<Files> {
+        let host = &assets[if cfg!(windows) { "python" } else { "python3" }];
+        let mut files = self.expand(&self.host()["projects"]["fullstack"])?;
+        let common: BTreeSet<_> = strings(&assets["common"]).collect();
+        files.retain(|p, _| common.contains(p.as_str()));
+        if files.len() != common.len() {
+            return Err("Incomplete update bundle".into());
+        }
+        let entries = hashes.as_object().ok_or("Invalid hashes")?;
+        let windsurf = checked(root, ".windsurf/workflows")?;
+        let legacy = entries
+            .keys()
+            .any(|k| k.starts_with(".windsurf/workflows/trellis-"))
+            || (windsurf.is_dir()
+                && fs::read_dir(windsurf)?
+                    .flatten()
+                    .any(|e| e.file_name().to_string_lossy().starts_with("trellis-")));
+        for name in self.platforms()? {
+            let dir = assets["dirs"][name]
+                .as_str()
+                .ok_or("Missing platform directory")?;
+            let paths = host[name].as_object().ok_or("Missing update templates")?;
+            if (legacy && name == "devin")
+                || paths
+                    .keys()
+                    .any(|k| under(k, dir) && entries.contains_key(k))
+            {
+                files.extend(self.expand(&host[name])?);
+            }
+        }
+        if !checked(root, ".codex")?.try_exists()?
+            && ["continue", "finish-work"].iter().any(|id| {
+                let key = format!(".agents/skills/trellis-{id}/SKILL.md");
+                entries.contains_key(&key) && !files.contains_key(&key)
+            })
+        {
+            files.extend(self.expand(&host["codex"])?);
+        }
+        Ok(files)
+    }
+
+    pub fn preview(mut self, root: &Path, opts: Preview) -> Result<String> {
+        let assets: Value = serde_json::from_reader(GzDecoder::new(
+            &include_bytes!("../../assets/update.json.gz")[..],
+        ))?;
+        self.0["strings"]
+            .as_array_mut()
+            .ok_or("Missing strings")?
+            .extend(
+                assets["extra"]
+                    .as_array()
+                    .ok_or("Missing update strings")?
+                    .iter()
+                    .cloned(),
+            );
+        let from = read(root, VERSION)?.unwrap_or_else(|| "unknown".into());
+        let from = from.trim();
+        let to = self.0["strings"][self.host()["projects"]["fullstack"][VERSION][0]
+            .as_u64()
+            .ok_or("Missing version")? as usize]
+            .as_str()
+            .ok_or("Missing CLI version")?
+            .trim();
+        if version(from) > version(to) && !opts.allow_downgrade {
+            return Ok(format!(
+                "Downgrade {from} -> {to} blocked. Use --allow-downgrade. No files written."
+            ));
+        }
+        let receipt = read(root, RECEIPT)?
+            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+            .unwrap_or_default();
+        let mut hashes = json!({});
+        if receipt["__version"] == 2 {
+            if let Some(entries) = receipt["hashes"].as_object() {
+                for (key, digest) in entries {
+                    if digest.is_string() && !protected(key) {
+                        hashes[key.replace('\\', "/")] = digest.clone();
+                    }
+                }
+            }
+        }
+        let files = self.configured(root, &assets, &hashes)?;
+        // Prune in memory only. Unowned historical keys cannot authorize migration.
+        let agents_owned = read(root, "AGENTS.md")?.is_none_or(|s| {
+            s.contains("<!-- TRELLIS:START -->") && s.contains("<!-- TRELLIS:END -->")
+        });
+        hashes
+            .as_object_mut()
+            .ok_or("Invalid hashes")?
+            .retain(|key, _| {
+                if key == "AGENTS.md" {
+                    agents_owned
+                } else {
+                    under(key, ".trellis") || files.contains_key(key)
+                }
+            });
+        let manifests = assets["migrations"]
+            .as_array()
+            .ok_or("Missing migrations")?;
+        let pending = |m: &Value| {
+            let v = version(m["version"].as_str().unwrap_or_default());
+            from != "unknown" && version(from) < v && v <= version(to)
+        };
+        let bypass = opts.migrate
+            && manifests
+                .iter()
+                .any(|m| pending(m) && m["breaking"] == true)
+            && manifests
+                .iter()
+                .any(|m| pending(m) && m["recommendMigrate"] == true);
+        let config = read(root, ".trellis/config.yaml")?.unwrap_or_default();
+        let yaml: Value = serde_yaml_ng::from_str(&config)?;
+        let skip = |p: &str| !bypass && strings(&yaml["update"]["skip"]).any(|dir| under(p, dir));
+        let mut plan = Plan {
+            changes: vec![],
+            skipped: vec![],
+            migrations: BTreeSet::new(),
+            repairs: 0,
+        };
+        for (path, (body, _)) in files {
+            if protected(&path) {
+                continue;
+            }
+            if skip(&path) {
+                plan.skipped.push(path);
+                continue;
+            }
+            let old = read(root, &path)?;
+            let saved = hashes[&path].as_str();
+            let (desired, safe) = match &old {
+                Some(text) => render(&path, text, body),
+                None => (body, false),
+            };
+            let mut change = Change {
+                path,
+                previous: old.as_deref().map(hash),
+                desired,
+                category: "",
+                action: "",
+            };
+            (change.category, change.action) = match old {
+                None if saved.is_some() => ("deleted", "preserve"),
+                None => ("new", "add"),
+                Some(text) if text == change.desired => {
+                    if saved != change.previous.as_deref()
+                        && (saved.is_some() || !change.path.contains(".gitignore"))
+                    {
+                        plan.repairs += 1;
+                    }
+                    ("unchanged", "skip")
+                }
+                Some(_) if saved == change.previous.as_deref() || (saved.is_none() && safe) => {
+                    ("auto", "update")
+                }
+                Some(_) => ("modified", opts.decision(false)),
+            };
+            plan.changes.push(change);
+        }
+        for manifest in manifests {
+            let active = pending(manifest);
+            for item in manifest["migrations"].as_array().into_iter().flatten() {
+                let src = item["from"].as_str().ok_or("Missing migration source")?;
+                let dest = item["to"].as_str();
+                let kind = item["type"].as_str().ok_or("Missing migration type")?;
+                if protected(src) || !checked(root, src)?.try_exists()? {
+                    continue;
+                }
+                let target = dest
+                    .map(|p| -> Result<bool> { Ok(checked(root, p)?.try_exists()?) })
+                    .transpose()?
+                    .unwrap_or(false);
+                let find = |p: &str| plan.changes.iter().find(|c| c.path == p);
+                let status = if kind == "safe-file-delete" {
+                    if find(src).is_some() {
+                        continue;
+                    }
+                    if skip(src) {
+                        "skip"
+                    } else {
+                        let digest = hash(&read(root, src)?.ok_or("Missing deletion source")?);
+                        if strings(&item["allowed_hashes"]).any(|h| h == digest) {
+                            "delete"
+                        } else {
+                            "skip-modified"
+                        }
+                    }
+                } else {
+                    if !active && (dest.is_none() || target) {
+                        continue;
+                    }
+                    let class = if target {
+                        let path = dest.unwrap_or_default();
+                        if (kind == "rename"
+                            && find(path).is_some_and(|c| c.category == "unchanged"))
+                            || (kind == "rename-dir" && plan.replaceable(root, path, &hashes)?)
+                        {
+                            "auto"
+                        } else {
+                            "conflict"
+                        }
+                    } else if kind == "rename-dir" {
+                        if hashes
+                            .as_object()
+                            .is_some_and(|map| map.keys().any(|p| under(p, src)))
+                        {
+                            "auto"
+                        } else {
+                            "skip"
+                        }
+                    } else if hashes[src].as_str()
+                        == read(root, src)?.as_deref().map(hash).as_deref()
+                    {
+                        "auto"
+                    } else {
+                        "confirm"
+                    };
+                    if !opts.migrate {
+                        plan.migrations.insert(format!(
+                            "{kind} {src} -> {} [{class}, requires --migrate]",
+                            dest.unwrap_or("-")
+                        ));
+                        continue;
+                    }
+                    if class == "confirm" {
+                        opts.decision(true)
+                    } else {
+                        class
+                    }
+                };
+                plan.migrations.insert(format!(
+                    "{kind} {src} -> {} [{status}]",
+                    dest.unwrap_or("-")
+                ));
+            }
+        }
+        Ok(plan.report(from, to))
+    }
+}

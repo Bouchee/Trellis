@@ -1,6 +1,8 @@
 //! Embedded, versioned project templates. See assets/generate.mjs.
 mod detect;
 mod install;
+mod update;
+pub use update::Preview;
 
 use flate2::read::GzDecoder;
 use serde_json::{json, Value};

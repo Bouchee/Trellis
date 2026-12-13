@@ -10,6 +10,21 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Action {
+    /// Preview project template updates without writing files.
+    Update {
+        #[arg(long, required = true)]
+        dry_run: bool,
+        #[arg(short, long)]
+        force: bool,
+        #[arg(short, long)]
+        skip_all: bool,
+        #[arg(short = 'n', long)]
+        create_new: bool,
+        #[arg(long)]
+        migrate: bool,
+        #[arg(long)]
+        allow_downgrade: bool,
+    },
     /// Initialize a project with the bundled Trellis templates.
     Init {
         #[arg(short, long)]
@@ -215,13 +230,36 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         Cli::parse()
     };
+    if let Action::Update {
+        force,
+        skip_all,
+        create_new,
+        migrate,
+        allow_downgrade,
+        ..
+    } = cli.command
+    {
+        let options = trellis_core::project::Preview {
+            force,
+            skip_all,
+            create_new,
+            migrate,
+            allow_downgrade,
+        };
+        if !cwd.join(".trellis").is_dir() {
+            println!("Error: Trellis not initialized in this directory. Run 'trellis init' first.");
+            return Ok(());
+        }
+        println!("{}", Bundle::load()?.preview(&cwd, options)?);
+        return Ok(());
+    }
     let root = cwd
         .ancestors()
         .find(|p| p.join(".trellis").is_dir())
         .ok_or("No .trellis directory found")?;
     let developer = trellis_core::developer(root);
     let (context, output, status, owner) = match cli.command {
-        Action::Init { .. } => unreachable!(),
+        Action::Init { .. } | Action::Update { .. } => unreachable!(),
         Action::Session { command } => {
             let SessionCommand::Add {
                 title,
