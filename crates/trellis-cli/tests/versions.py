@@ -1,4 +1,6 @@
 """Version domains and release guards, entirely offline."""
+import gzip
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -52,4 +54,40 @@ with tempfile.TemporaryDirectory() as tmp:
                     ("developer", "init", "other")]:
             assert "Unsupported workspace format" in run(*cmd, fail=True)
         assert before == snapshot()
+    marker.unlink()
+    legacy = json.loads(gzip.decompress((repo / "crates/trellis-core/assets/legacy-templates.json.gz").read_bytes()))
+    for host in ("python", "python3"):
+        hashes = {}
+        for path, (index, owned) in legacy[host]["projects"]["fullstack"].items():
+            if owned and path.startswith(".trellis/scripts/"):
+                script = root / path
+                script.parent.mkdir(parents=True, exist_ok=True)
+                body = legacy["strings"][index].replace("\r\n", "\n")
+                script.write_text(body, encoding="utf8")
+                hashes[path] = hashlib.sha256(body.encode()).hexdigest()
+        receipt.write_text(json.dumps({"__version": 2, "hashes": hashes}))
+        before = snapshot()
+        result = json.loads(run("migration-check"))
+        assert result["read_only"] and len(hashes) == 28
+        assert result["scripts"] == dict.fromkeys(hashes, "verified")
+        assert snapshot() == before
+    custom = root / ".trellis/scripts/custom.py"
+    custom.write_bytes(b"custom")
+    (root / ".trellis/scripts/task.py").write_bytes(b"edited")
+    receipt.write_text("{}")
+    before = snapshot()
+    rows = json.loads(run("migration-check"))["scripts"]
+    assert rows[".trellis/scripts/custom.py"] == "unknown"
+    assert rows[".trellis/scripts/task.py"] == "modified"
+    assert rows[".trellis/scripts/get_context.py"] == "unconfirmed"
+    assert before == snapshot()
+    receipt.write_text("{")
+    before = snapshot()
+    run("migration-check", fail=True)
+    assert before == snapshot()
+    if os.name != "nt":
+        receipt.write_text("{}")
+        (custom.parent / "link").symlink_to(custom)
+        assert "linked" in run("migration-check", fail=True)
+    print("PASS read-only legacy inventory and preservation")
     print("PASS independent program, workspace, template and Rust tag versions")

@@ -1,4 +1,5 @@
 // Compile the migration fixtures into a single OS-independent runtime.
+import {createHash} from "node:crypto";
 import {readFileSync, writeFileSync} from "node:fs";
 import {gzipSync, gunzipSync} from "node:zlib";
 
@@ -15,6 +16,16 @@ function save(name, object) {
 
 const {python, python3, strings, ...meta} = read("./legacy-templates.json.gz");
 const updates = read("./legacy-update.json.gz");
+// Keep historical fingerprints without shipping the Python sources.
+const legacyScripts = {};
+for (const host of [python, python3]) {
+  for (const [path,[id,managed]] of Object.entries(host.projects.fullstack)) {
+    if (!managed || !path.startsWith(".trellis/scripts/")) continue;
+    const digest = createHash("sha256").update(strings[id].replaceAll("\r\n","\n")).digest("hex");
+    const hashes = legacyScripts[path] ??= [];
+    if (!hashes.includes(digest)) hashes.push(digest);
+  }
+}
 const skip = path => path.startsWith(".trellis/scripts/") || path.endsWith(".py");
 const commands = {
   get_context:"context --mode default", task:"task", add_session:"session add",
@@ -143,6 +154,6 @@ for(const set of [portable.projects,portable.platforms,platforms]){
     }
   }
 }
-save("./templates.json.gz",{...meta,versions,portable,strings:bodies});
+save("./templates.json.gz",{...meta,versions,legacyScripts,portable,strings:bodies});
 save("./update.json.gz",{common:updates.common.filter(p=>!skip(p)),dirs:updates.dirs,migrations:updates.migrations,platforms,extra:[]});
 console.log(Object.keys(platforms).length+" platforms, "+bodies.length+" portable bodies");

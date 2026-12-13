@@ -12,6 +12,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Action {
+    /// Inspect legacy script ownership without modifying the project.
+    MigrationCheck,
     /// Report program, supported workspace format and template versions.
     Version {
         #[arg(long)]
@@ -450,6 +452,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     trellis_core::project::check_format(root)?;
     let developer = trellis_core::developer(root);
     let (context, output, status, owner) = match cli.command {
+        Action::MigrationCheck => {
+            println!("{}", Bundle::load()?.migration_check(root)?);
+            return Ok(());
+        }
         Action::Version { .. }
         | Action::Init { .. }
         | Action::Update { .. }
