@@ -6,7 +6,7 @@ mod install;
 mod sources;
 pub use sources::Sources;
 mod update;
-pub use update::Preview;
+pub use update::{restore_migration, Preview};
 
 use flate2::read::GzDecoder;
 use serde_json::{json, Value};

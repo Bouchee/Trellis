@@ -116,3 +116,4 @@ mod tests {
 }
 pub mod lifecycle;
 pub mod project;
+pub mod upgrade;

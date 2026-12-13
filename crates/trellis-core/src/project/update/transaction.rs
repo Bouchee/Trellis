@@ -260,7 +260,28 @@ impl Plan {
                 }
             }
         }
-        let manifest = json!({"before":expected,"writes":writes.keys().collect::<Vec<_>>(),"migrations":actions});
+        let mut after = expected.clone();
+        for (name, body) in &writes {
+            after.insert(name.clone(), Some(format!("file:{}", digest(body))));
+        }
+        for m in &self.moves {
+            after.insert(m.source.clone(), None);
+        }
+        let native = self
+            .moves
+            .iter()
+            .any(|m| m.source == ".trellis/scripts/task.py" && m.target.is_none())
+            && writes.contains_key(".trellis/.format-version");
+        let manifest = json!({"before":expected,"writes":writes.keys().collect::<Vec<_>>(),"migrations":actions,
+        "native_after":if native {Some(after)} else {None}});
+        let recovery = if native {
+            format!(
+                "\nRestore SHA256: {:x}",
+                Sha256::digest(serde_json::to_vec_pretty(&manifest)?)
+            )
+        } else {
+            String::new()
+        };
         fs::write(
             temp.path().join("manifest.json"),
             serde_json::to_vec_pretty(&manifest)?,
@@ -272,11 +293,89 @@ impl Plan {
             install::execute(root, writes)
         })?;
         Ok(format!(
-            "Updated {count} files, {} migrations. Backup: {}",
+            "Updated {count} files, {} migrations. Backup: {}{recovery}",
             self.moves.len(),
             backup.display()
         ))
     }
+}
+
+/// Restore only a native transition whose manifest was pinned at apply time.
+pub fn restore_migration(root: &Path, backup: &str, sha: &str, apply: bool) -> Result<String> {
+    if !backup.starts_with(".backup-") || backup.contains(['/', '\\']) {
+        return Err("Expected .backup-* directory name".into());
+    }
+    let dir = checked(root, &format!(".trellis/{backup}"))?;
+    let data = fs::read(checked(&dir, "manifest.json")?)?;
+    if format!("{:x}", Sha256::digest(&data)) != sha {
+        return Err("Backup manifest checksum mismatch".into());
+    }
+    let doc: Value = serde_json::from_slice(&data)?;
+    let before: BTreeMap<String, Option<String>> = serde_json::from_value(doc["before"].clone())?;
+    let after: BTreeMap<String, Option<String>> =
+        serde_json::from_value(doc["native_after"].clone())?;
+    if before.keys().ne(after.keys()) || !before.contains_key(".trellis/scripts/task.py") {
+        return Err("Not a native migration backup".into());
+    }
+    let files = checked(&dir, "files")?;
+    let workflow = checked(root, ".trellis")?;
+    let _lock = if apply {
+        Some(
+            tempfile::Builder::new()
+                .prefix(".update.lock")
+                .rand_bytes(0)
+                .tempfile_in(&workflow)?,
+        )
+    } else {
+        None
+    };
+    verify(root, &after)?;
+    for (key, sum) in &before {
+        if protected(key) || key.split('/').any(|p| p.eq_ignore_ascii_case(".git")) {
+            return Err("Protected restore path".into());
+        }
+        if let Some(sum) = sum {
+            if !sum.starts_with("file:") || fingerprint(&files, key)? != *sum {
+                return Err(format!("Invalid backup: {key}").into());
+            }
+        }
+    }
+    if !apply {
+        return Ok(format!(
+            "Verified {} paths. No files written.",
+            before.len()
+        ));
+    }
+    let temp = tempfile::tempdir_in(workflow)?;
+    let mut undo = Undo::default();
+    let result = (|| -> Result<()> {
+        for (i, (key, sum)) in before.iter().enumerate() {
+            let path = checked(root, key)?;
+            let stage = temp.path().join(format!("restore-{i}"));
+            if let Some(sum) = sum {
+                if snapshot(&files, key, Some(&stage))? != *sum {
+                    return Err("Backup changed".into());
+                }
+            }
+            if let Some(live) = &after[key] {
+                if fingerprint(root, key)? != *live {
+                    return Err("Project changed".into());
+                }
+                undo.relocate(path.clone(), temp.path().join(format!("current-{i}")))?;
+            }
+            if sum.is_some() {
+                undo.relocate(stage, path)?;
+            }
+        }
+        Ok(())
+    })();
+    if let Err(e) = result {
+        if !undo.rollback().is_empty() {
+            return Err(format!("{e}. Recovery files: {}", temp.keep().display()).into());
+        }
+        return Err(e);
+    }
+    Ok(format!("Restored {} paths.", before.len()))
 }
 
 #[cfg(test)]

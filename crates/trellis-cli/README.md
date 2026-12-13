@@ -31,6 +31,23 @@ The archive includes manifest.json with the executable size and digest, commit, 
 
 Run `trellis migration-check` to inventory .trellis/scripts without executing scripts or changing files. The JSON distinguishes known historical content matching the local receipt (verified), known content lacking a matching receipt (unconfirmed), changed files at known paths (modified) and other paths (unknown). Any links or malformed receipt JSON stop the scan. This inventory does not authorize deletion or cover host hooks and skills.
 
+### Offline upgrade
+
+Use an independently verified Ed25519 public key (32 bytes as hex). The offline publisher signs the exact manifest.json bytes and stores the 64-byte signature as hex in manifest.sig. Never take the trusted key from the downloaded archive. Unsigned CI packages cannot be used for this upgrade. The initial installer still assumes a trusted download.
+
+```sh
+trellis upgrade --package DIR --key TRUSTED_PUBLIC_KEY_HEX
+trellis upgrade --package DIR --key TRUSTED_PUBLIC_KEY_HEX --yes
+trellis upgrade --rollback PREVIOUS_SHA256
+trellis upgrade --rollback PREVIOUS_SHA256 --yes
+```
+
+Keep the rollback digest printed on success. The old binary remains in the installation directory. On Windows, run an identical copy of the installed executable from a separate directory and supply --bin-dir pointing to the original installation. Close other instances first. Checks work offline. No automatic downloads or remote version polling.
+
+### Legacy migration rehearsal
+
+Stop syncing the disposable copy, ensure each recipient's native CLI supports the same format, then run `trellis update --migrate --dry-run`. Review all changes including host hooks. Only an explicit `trellis update --migrate --yes` can retire legacy files. Modified or unconfirmed managed scripts block migration. Keep the printed backup name and manifest SHA-256 separately. Verify recovery with `trellis restore-migration .backup-NAME --sha256 DIGEST` and append --yes to restore. Changed live files or damaged backups stop restore. Keep .trellis/.backup-* private and outside synchronization. Old untracked custom scripts and optional status line scripts may remain.
+
 ## Development
 
 Build with `cargo build --locked`. The development binary is named trellis-rs. Run tests/portable.py with the executable path as its argument. The workflow runs compatibility checks on Linux, Windows and macOS before packaging only the two targets above. The legacy-fixtures feature is reserved for testing compatibility with the TypeScript templates.

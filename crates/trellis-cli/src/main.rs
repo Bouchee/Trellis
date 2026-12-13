@@ -12,6 +12,27 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Action {
+    /// Check an offline signed update or rollback copy. Pass --yes to install.
+    Upgrade {
+        #[arg(long)]
+        package: Option<std::path::PathBuf>,
+        #[arg(long)]
+        key: Option<String>,
+        #[arg(long)]
+        rollback: Option<String>,
+        #[arg(long)]
+        bin_dir: Option<std::path::PathBuf>,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Verify a native migration backup and optionally restore it.
+    RestoreMigration {
+        backup: String,
+        #[arg(long)]
+        sha256: String,
+        #[arg(long)]
+        yes: bool,
+    },
     /// Inspect legacy script ownership without modifying the project.
     MigrationCheck,
     /// Report program, supported workspace format and template versions.
@@ -343,6 +364,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         Cli::parse()
     };
+    if let Action::Upgrade {
+        package,
+        key,
+        rollback,
+        bin_dir,
+        yes,
+    } = cli.command
+    {
+        println!(
+            "{}",
+            trellis_core::upgrade::upgrade(
+                package.as_deref(),
+                key.as_deref(),
+                rollback.as_deref(),
+                bin_dir.as_deref(),
+                yes
+            )?
+        );
+        return Ok(());
+    }
     if let Action::Version { json } = cli.command {
         let root = cwd.ancestors().find(|p| p.join(".trellis").is_dir());
         let data = Bundle::load()?.versions(root)?;
@@ -452,11 +493,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     trellis_core::project::check_format(root)?;
     let developer = trellis_core::developer(root);
     let (context, output, status, owner) = match cli.command {
+        Action::RestoreMigration {
+            backup,
+            sha256,
+            yes,
+        } => {
+            println!(
+                "{}",
+                trellis_core::project::restore_migration(root, &backup, &sha256, yes)?
+            );
+            return Ok(());
+        }
         Action::MigrationCheck => {
             println!("{}", Bundle::load()?.migration_check(root)?);
             return Ok(());
         }
-        Action::Version { .. }
+        Action::Upgrade { .. }
+        | Action::Version { .. }
         | Action::Init { .. }
         | Action::Update { .. }
         | Action::Hook { .. } => unreachable!(),

@@ -8,6 +8,8 @@ publish = false
 legacy-fixtures = []
 
 [dependencies]
+ed25519-dalek = { version = "2.2", default-features = false, features = ["std"] }
+semver = "1"
 serde_json.workspace = true
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 tempfile = "3"
