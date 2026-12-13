@@ -18,6 +18,10 @@ const {python, python3, strings, ...meta} = read("./legacy-templates.json.gz");
 const updates = read("./legacy-update.json.gz");
 // Keep historical fingerprints without shipping the Python sources.
 const legacyScripts = {};
+const legacyWorkflows = [python, python3].map(host => {
+  const [id] = host.projects.fullstack[".trellis/workflow.md"];
+  return createHash("sha256").update(strings[id].replaceAll("\r\n", "\n")).digest("hex");
+});
 for (const host of [python, python3]) {
   const entries = [host.projects.fullstack, ...Object.values(host.platforms)].flatMap(Object.entries);
   for (const [path,[id,managed]] of entries) {
@@ -155,6 +159,6 @@ for(const set of [portable.projects,portable.platforms,platforms]){
     }
   }
 }
-save("./templates.json.gz",{...meta,versions,legacyScripts,portable,strings:bodies});
+save("./templates.json.gz",{...meta,versions,legacyScripts,legacyWorkflows,portable,strings:bodies});
 save("./update.json.gz",{common:updates.common.filter(p=>!skip(p)),dirs:updates.dirs,migrations:updates.migrations,platforms,extra:[]});
 console.log(Object.keys(platforms).length+" platforms, "+bodies.length+" portable bodies");

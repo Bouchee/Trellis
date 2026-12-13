@@ -436,6 +436,16 @@ impl Bundle {
             .as_object_mut()
             .ok_or("Invalid hashes")?
             .retain(|key, _| {
+                // Historical inventories sometimes included generated caches and
+                // Finder metadata. Drop ownership only, never remove these files.
+                if legacy
+                    && ((key.starts_with(".trellis/scripts/")
+                        && key.contains("/__pycache__/")
+                        && key.ends_with(".pyc"))
+                        || key == ".trellis/.DS_Store")
+                {
+                    return false;
+                }
                 if key == "AGENTS.md" {
                     agents_owned
                 } else {
@@ -479,6 +489,16 @@ impl Bundle {
                 Some(text) => render(&path, text, body),
                 None => (body, false),
             };
+            // Some 0.6.17 receipts omit the bundled workflow. Only accept an
+            // exact historical body when no receipt exists for this path.
+            let safe = safe
+                || (legacy
+                    && saved.is_none()
+                    && path == ".trellis/workflow.md"
+                    && old.as_deref().is_some_and(|text| {
+                        let digest = hash(text);
+                        strings(&self.0["legacyWorkflows"]).any(|known| known == digest)
+                    }));
             let mut change = Change {
                 path,
                 previous: old.as_deref().map(hash),
