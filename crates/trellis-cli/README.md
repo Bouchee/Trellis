@@ -23,7 +23,7 @@ Use `trellis --version` for the program and `trellis version --json` for all thr
 
 - .trellis/.format-version is an integer schema marker. A missing marker is allowed for older projects. Unknown formats block writes even with --force. A native update can add the marker to a pre-marker native project.
 - .trellis/.version records the template revision and orders template migrations. A CLI-only patch does not change this file.
-- Rust preview tags use rust-v followed by the exact Cargo version. Only macOS ARM64 and Windows AMD64 artifacts are built. Legacy npm publishing uses numeric v tags. Do not publish a GitHub Release until the default branch also contains the isolated npm workflow.
+- Rust preview tags use rust-v followed by the exact Cargo version. Only macOS ARM64 and Windows AMD64 artifacts are built. The Rust branch has no npm publishing workflow. Check the default branch separately before publishing a GitHub Release.
 
 ## Upgrade and migration previews
 
@@ -50,4 +50,14 @@ Stop syncing the disposable copy, ensure each recipient's native CLI supports th
 
 ## Development
 
-Build with `cargo build --locked`. The development binary is named trellis-rs. Run tests/portable.py with the executable path as its argument. The workflow runs compatibility checks on Linux, Windows and macOS before packaging only the two targets above. The legacy-fixtures feature is reserved for testing compatibility with the TypeScript templates.
+Build with `cargo build --locked`. The development binary is named trellis-rs. Run tests/portable.py with the executable path as its argument. Pushes and pull requests run tests only. Use the Trellis Rust manual workflow with packaging enabled or a matching Rust tag to produce the two archives. Newer pushes cancel obsolete test runs for the same ref.
+
+The legacy-fixtures feature builds a separate CLI from the frozen 0.6.17 resource bundles. To reproduce a migration test locally run these commands from the repository root (append .exe to executable paths on Windows).
+
+```sh
+cargo build --locked
+cargo build --locked --features trellis-rs/legacy-fixtures --target-dir target/legacy
+python3 crates/trellis-cli/tests/migrate_native.py target/debug/trellis-rs target/legacy/debug/trellis-rs
+```
+
+Node is used for the native asset consistency check and disposable test signatures. No JavaScript workspace installation is needed. Historical TypeScript comparisons, handoff.py and the two legacy bundle exporters require the older workspace. Use a separate checkout of b1ec95f0 for those operations. The files in packages/ remain as reference source.

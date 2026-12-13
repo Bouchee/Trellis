@@ -1,10 +1,4 @@
-<p align="center">
-<picture>
-<source srcset="assets/trellis.png" media="(prefers-color-scheme: dark)">
-<source srcset="assets/trellis.png" media="(prefers-color-scheme: light)">
-<img src="assets/trellis.png" alt="Trellis Logo" width="500" style="image-rendering: -webkit-optimize-contrast; image-rendering: crisp-edges;">
-</picture>
-</p>
+# Trellis Rust
 
 <p align="center">
 <strong>开箱即用的 AI 编码工程化框架</strong><br/>
@@ -22,29 +16,19 @@
 ## 此 fork 的改动
 
 - **Poteto 规划。** 有多个可行方案时，可指定 `prototype`，在独立目录中对比方案。复杂功能可指定 `feature`，先确定数据、接口和并行分工。工作流包含选择规则时，也可以按任务采用这两种方法。Trellis 将选择写入任务计划，续接时恢复。[规划方法](packages/cli/src/templates/common/bundled-skills/trellis-poteto-mode/SKILL.md)
-- **续接已有任务。** 在新会话中提供任务编号。对处于 `in_progress` 的任务，`task.py bind` 将它关联到当前会话，且不会再次触发 `after_start` hook。[续接规则](packages/cli/src/templates/common/commands/continue.md)
+- **续接已有任务。** 在新会话中提供任务编号。对处于 `in_progress` 的任务，`trellis task bind` 将它关联到当前会话，且不会再次触发 `after_start` hook。[续接规则](packages/cli/src/templates/common/commands/continue.md)
 - **按需修改已评审的计划。** 查询进度时沿用已有 PRD 和评审。局部修订只更新受影响的条款和引用。需求有实质变化时，须重新取得实施批准。用户要求整理多轮规划时，删除废弃草案，保留有效例外、证据和待决问题。[规划规则](packages/cli/src/templates/common/skills/brainstorm.md)
 
 ## 快速开始
 
-准备 Node.js 18.17 或更高版本、Python 3.9 或更高版本，以及仓库指定的 pnpm 10.32.1。
+下载适用于 macOS ARM64 或 Windows AMD64 的[原生预览版](crates/trellis-cli/README.md)。从源码构建可运行 `cargo build --locked --release`，将生成的 trellis-rs 放到 PATH 中并命名为 trellis，供钩子调用。
 
-```bash
-git clone https://github.com/Bouchee/Trellis.git
-cd Trellis
-git submodule update --init marketplace
-pnpm install --frozen-lockfile
-pnpm build
-TRELLIS_FORK="$(pwd -P)"
+```sh
+trellis version --json
+trellis init --codex --pi --droid --yes --user your-name
 ```
 
-在同一终端切换到项目目录。首次初始化时选择实际使用的平台。下例同时选用 Codex、Pi 和 Factory Droid。
-
-```bash
-node "$TRELLIS_FORK/packages/cli/bin/trellis.js" init --codex --pi --droid -u your-name
-```
-
-如果项目已经使用 Trellis，先运行 `node "$TRELLIS_FORK/packages/cli/bin/trellis.js" update --dry-run` 预览变更。核对预览后，去掉 `--dry-run` 再运行同一条命令。
+仅在新项目执行 init。旧项目请先在私有副本中运行 `trellis update --migrate --dry-run`，核对[迁移和恢复步骤](crates/trellis-cli/README.md#legacy-migration-rehearsal)。
 
 ## 为什么用 Trellis？
 

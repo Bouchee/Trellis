@@ -1,10 +1,4 @@
-<p align="center">
-<picture>
-<source srcset="assets/trellis.png" media="(prefers-color-scheme: dark)">
-<source srcset="assets/trellis.png" media="(prefers-color-scheme: light)">
-<img src="assets/trellis.png" alt="Trellis Logo" width="500" style="image-rendering: -webkit-optimize-contrast; image-rendering: crisp-edges;">
-</picture>
-</p>
+# Trellis Rust
 
 <p align="center">
 <strong>An out-of-the-box engineering framework for AI coding.</strong><br/>
@@ -22,29 +16,19 @@
 ## What's in this fork
 
 - **Poteto planning.** Ask for `prototype` to compare feasible approaches in isolated directories. Ask for `feature` to plan data, interfaces, and parallel work for a complex change. A workflow with selection rules can also choose either method. Trellis records the selection in the task plan and restores it on resume. [Playbooks](packages/cli/src/templates/common/bundled-skills/trellis-poteto-mode/SKILL.md)
-- **Resume an existing task.** Give Trellis the task ID in a new session. For an `in_progress` task, `task.py bind` attaches it to the session without replaying `after_start` hooks. [Resume behavior](packages/cli/src/templates/common/commands/continue.md)
+- **Resume an existing task.** Give Trellis the task ID in a new session. For an `in_progress` task, `trellis task bind` attaches it to the session without replaying `after_start` hooks. [Resume behavior](packages/cli/src/templates/common/commands/continue.md)
 - **Keep reviewed plans focused.** A status reply keeps the existing PRD and review. A scoped revision updates only affected clauses and references. Material changes require fresh approval. Ask Trellis to consolidate several rounds of planning to remove obsolete drafts and keep valid exceptions, evidence, and open decisions. [Planning rules](packages/cli/src/templates/common/skills/brainstorm.md)
 
 ## Quick Start
 
-Use Node.js 18.17 or later, Python 3.9 or later, and the repository’s pinned pnpm 10.32.1.
+Install the [native preview](crates/trellis-cli/README.md) for macOS ARM64 or Windows AMD64. For source builds use `cargo build --locked --release`. The source executable is named trellis-rs. Put it on PATH as trellis for hooks.
 
-```bash
-git clone https://github.com/Bouchee/Trellis.git
-cd Trellis
-git submodule update --init marketplace
-pnpm install --frozen-lockfile
-pnpm build
-TRELLIS_FORK="$(pwd -P)"
+```sh
+trellis version --json
+trellis init --codex --pi --droid --yes --user your-name
 ```
 
-In the same shell, switch to your project directory. For a new project, select the hosts you use. This example selects Codex, Pi, and Factory Droid.
-
-```bash
-node "$TRELLIS_FORK/packages/cli/bin/trellis.js" init --codex --pi --droid -u your-name
-```
-
-For a project already using Trellis, preview changes with `node "$TRELLIS_FORK/packages/cli/bin/trellis.js" update --dry-run`. Review the preview, then run the same command without `--dry-run`.
+Use init only in a new project. Rehearse legacy upgrades on a private copy with `trellis update --migrate --dry-run`. See the [migration and recovery instructions](crates/trellis-cli/README.md#legacy-migration-rehearsal).
 
 ## Why Trellis?
 

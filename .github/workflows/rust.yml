@@ -1,16 +1,13 @@
-name: Rust CLI
+name: Trellis Rust
 
 on:
   push:
-    branches: ['**']
+    branches: [main, codex/trellis-rs]
     tags: ['rust-v*']
     paths:
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'crates/**'
-      - 'packages/cli/src/**'
-      - 'packages/cli/package.json'
-      - 'pnpm-lock.yaml'
       - '.trellis/scripts/**'
       - '.github/workflows/rust.yml'
   pull_request:
@@ -18,18 +15,28 @@ on:
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'crates/**'
-      - 'packages/cli/src/**'
-      - 'packages/cli/package.json'
-      - 'pnpm-lock.yaml'
       - '.trellis/scripts/**'
       - '.github/workflows/rust.yml'
   workflow_dispatch:
+    inputs:
+      package:
+        description: Build macOS ARM64 and Windows AMD64 archives
+        type: boolean
+        default: true
+
+concurrency:
+  group: rust-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 permissions:
   contents: read
 
 jobs:
   native:
+    name: Test (${{ matrix.os }})
+    env:
+      NATIVE: target/debug/trellis-rs${{ matrix.os == 'windows-latest' && '.exe' || '' }}
+      LEGACY: target/legacy/debug/trellis-rs${{ matrix.os == 'windows-latest' && '.exe' || '' }}
     outputs:
       part0: ${{ steps.fixture.outputs.part0 }}
       part1: ${{ steps.fixture.outputs.part1 }}
@@ -52,50 +59,45 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10.32.1
-      - run: pnpm install --frozen-lockfile --ignore-scripts
-      - run: pnpm build
-      - run: node crates/trellis-core/assets/generate.mjs --check
-      - run: node crates/trellis-core/assets/update.mjs --check
       - run: node crates/trellis-core/assets/native.mjs --check
       - run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
       - run: cargo +stable fmt --check
       - run: cargo +stable clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo +stable test --workspace --locked
       - run: cargo +stable build --locked
-      - run: python crates/trellis-cli/tests/parity.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }}
-      - run: python crates/trellis-cli/tests/lifecycle.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }}
-      - run: python crates/trellis-cli/tests/developer.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }}
-      - run: python crates/trellis-cli/tests/project.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }}
-      - run: python crates/trellis-cli/tests/versions.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }}
-      - run: python crates/trellis-cli/tests/migrate_native.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }}
+      - run: python crates/trellis-cli/tests/parity.py ${{ env.NATIVE }}
+      - run: python crates/trellis-cli/tests/lifecycle.py ${{ env.NATIVE }}
+      - run: python crates/trellis-cli/tests/developer.py ${{ env.NATIVE }}
+      - run: python crates/trellis-cli/tests/project.py ${{ env.NATIVE }}
+      - run: python crates/trellis-cli/tests/versions.py ${{ env.NATIVE }}
       - name: Verify offline signed update and rollback
         if: runner.os != 'Linux'
         env:
           RUSTUP_TOOLCHAIN: stable
-        run: python crates/trellis-cli/tests/upgrade.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }}
-      - run: python crates/trellis-cli/tests/portable.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }} target/shared.json
+        run: python crates/trellis-cli/tests/upgrade.py ${{ env.NATIVE }}
+      - run: python crates/trellis-cli/tests/portable.py ${{ env.NATIVE }} target/shared.json
       - name: Prepare synthetic task and journals for native recipients
         if: runner.os == 'Linux'
         id: fixture
         run: python crates/trellis-cli/tests/exchange.py target/debug/trellis-rs
       - name: Compare shared project paths and bytes against the portable reference
         run: python -c "from pathlib import Path; import hashlib; assert hashlib.sha256(Path('target/shared.json').read_bytes()).hexdigest() == Path('crates/trellis-cli/tests/shared.sha256').read_text().strip()"
-      - run: python crates/trellis-cli/tests/apply.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }}
-      - run: python crates/trellis-cli/tests/sources.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }}
-      - run: python crates/trellis-cli/tests/manage.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }}
-      - run: cargo +stable build --locked --features trellis-rs/legacy-fixtures
-      - run: python crates/trellis-cli/tests/project.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }} --compare
-      - run: python crates/trellis-cli/tests/update.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }} --compare
-      - run: python crates/trellis-cli/tests/apply.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }}
-      - run: python crates/trellis-cli/tests/sources.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }}
-      - run: python crates/trellis-cli/tests/handoff.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }}
-      - run: python crates/trellis-cli/tests/manage.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }}
+      - run: python crates/trellis-cli/tests/apply.py ${{ env.NATIVE }}
+      - run: python crates/trellis-cli/tests/sources.py ${{ env.NATIVE }}
+      - run: python crates/trellis-cli/tests/manage.py ${{ env.NATIVE }}
+      - name: Build frozen legacy fixtures for compatibility tests
+        run: cargo +stable build --locked --features trellis-rs/legacy-fixtures --target-dir target/legacy
+      - name: Rehearse legacy migration and rollback
+        run: python crates/trellis-cli/tests/migrate_native.py ${{ env.NATIVE }} ${{ env.LEGACY }}
+      - run: python crates/trellis-cli/tests/project.py ${{ env.LEGACY }}
+      - run: python crates/trellis-cli/tests/update.py ${{ env.LEGACY }}
+      - run: python crates/trellis-cli/tests/apply.py ${{ env.LEGACY }}
+      - run: python crates/trellis-cli/tests/sources.py ${{ env.LEGACY }}
+      - run: python crates/trellis-cli/tests/manage.py ${{ env.LEGACY }}
 
   distribution:
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/codex/trellis-rs' || startsWith(github.ref, 'refs/tags/rust-v'))
+    name: Package (${{ matrix.package }})
+    if: (github.event_name == 'workflow_dispatch' && inputs.package) || startsWith(github.ref, 'refs/tags/rust-v')
     needs: native
     strategy:
       fail-fast: false

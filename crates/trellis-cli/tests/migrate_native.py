@@ -1,5 +1,6 @@
 """Real legacy project to native, stale backup guards and exact content recovery."""
 from pathlib import Path
+import json
 import os
 import subprocess
 import sys
@@ -42,6 +43,22 @@ with tempfile.TemporaryDirectory() as tmp:
     run(exe,"update","--migrate","--yes",fail=True)
     assert before == state()
     hook.write_bytes(saved)
+    receipt=meta/".template-hashes.json"
+    info=json.loads(receipt.read_bytes())
+    info["hashes"].pop(".trellis/workflow.md",None)
+    cache=".trellis/scripts/common/__pycache__/fixture.cpython-312.pyc"
+    (root/cache).parent.mkdir(exist_ok=True)
+    (root/cache).write_bytes(b"opaque")
+    info["hashes"][cache]="old cache entry"
+    receipt.write_text(json.dumps(info), encoding="utf8")
+    workflow=meta/"workflow.md"
+    original=workflow.read_bytes()
+    workflow.write_bytes(original+b"local edit")
+    changed=state()
+    assert "Blocked migration" in run(exe,"update","--migrate","--dry-run")
+    run(exe,"update","--migrate","--yes",fail=True)
+    assert state()==changed
+    workflow.write_bytes(original)
     before = state()
     preview = run(exe,"update","--migrate","--dry-run")
     assert "Blocked migration" not in preview, preview[-1200:]
@@ -56,6 +73,8 @@ with tempfile.TemporaryDirectory() as tmp:
         if str(key.as_posix()).startswith((".trellis/tasks/",".trellis/spec/",".trellis/workspace/",".trellis/.developer",".trellis/.runtime/")):
             assert (root/key).read_bytes()==value
     assert "trellis hook statusline" in (root/".claude/settings.json").read_text("utf8")
+    assert cache not in json.loads(receipt.read_bytes())["hashes"]
+    assert (root/cache).read_bytes()==b"opaque"
     after = state()
     assert "No changes needed" in run(exe,"update","--yes")
     assert after == state()
