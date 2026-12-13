@@ -10,6 +10,11 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Action {
+    /// Optional Linearis integration for TASK_JSON_PATH lifecycle hooks.
+    Linear {
+        #[arg(value_parser=["create","start","archive","sync"])]
+        event: String,
+    },
     /// Preview project template updates without writing files.
     Update {
         #[arg(long)]
@@ -345,6 +350,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let developer = trellis_core::developer(root);
     let (context, output, status, owner) = match cli.command {
         Action::Init { .. } | Action::Update { .. } => unreachable!(),
+        Action::Linear { event } => {
+            let path = env::var_os("TASK_JSON_PATH").ok_or("Missing TASK_JSON_PATH")?;
+            trellis_core::lifecycle::Store::open(root)?
+                .linear(&event, std::path::Path::new(&path))?;
+            return Ok(());
+        }
         Action::Session { command } => {
             let SessionCommand::Add {
                 title,

@@ -207,8 +207,7 @@ impl Store<'_> {
             out += "## DEVELOPER\n";
         }
         if dev.is_empty() {
-            out +=
-                "ERROR: Not initialized. Run: python3 ./.trellis/scripts/init_developer.py <name>";
+            out += "ERROR: Not initialized. Run: trellis developer init <name>";
             return Ok(out);
         }
         let tasks = crate::tasks(self.root, None, None)?;
