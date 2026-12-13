@@ -437,13 +437,13 @@ describe("resolvePlaceholders", () => {
 // ---------------------------------------------------------------------------
 
 describe("resolvePlaceholdersNeutral", () => {
-  it("renders {{CMD_REF:name}} as `name` (Trellis command) — platform-neutral", () => {
+  it("renders {{CMD_REF:name}} as `trellis-name` — platform-neutral", () => {
     expect(
       resolvePlaceholdersNeutral("See {{CMD_REF:brainstorm}}", claudeCtx),
-    ).toBe("See `brainstorm` (Trellis command)");
+    ).toBe("See `trellis-brainstorm`");
     expect(
-      resolvePlaceholdersNeutral("See {{CMD_REF:brainstorm}}", codexCtx),
-    ).toBe("See `brainstorm` (Trellis command)");
+      resolvePlaceholdersNeutral("See `{{CMD_REF:brainstorm}}`", codexCtx),
+    ).toBe("See `trellis-brainstorm`");
   });
 
   it("produces byte-identical CMD_REF output across platforms", () => {

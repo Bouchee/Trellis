@@ -546,10 +546,10 @@ describe("init() integration", () => {
         path.join(tmpDir, ".factory", "commands", "trellis", "continue.md"),
       ),
     ).toBe(true);
-    // Skills (trellis- prefix)
+    expect(fs.existsSync(path.join(tmpDir, ".factory", "skills"))).toBe(false);
     expect(
       fs.existsSync(
-        path.join(tmpDir, ".factory", "skills", "trellis-check", "SKILL.md"),
+        path.join(tmpDir, ".agents", "skills", "trellis-check", "SKILL.md"),
       ),
     ).toBe(true);
     expect(fs.existsSync(path.join(tmpDir, ".claude"))).toBe(false);

@@ -325,7 +325,7 @@ describe("collectPlatformTemplates", () => {
     qoder: ".qoder/skills",
     codebuddy: ".codebuddy/skills",
     copilot: ".github/skills",
-    droid: ".factory/skills",
+    droid: ".agents/skills",
     // Pi discovers `.agents/skills/` natively; Trellis writes there (shared
     // with Codex/Gemini) instead of a private `.pi/skills/` copy (#447).
     pi: ".agents/skills",

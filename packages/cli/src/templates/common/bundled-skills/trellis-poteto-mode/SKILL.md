@@ -31,7 +31,7 @@ Select each playbook independently. Load only a selected playbook that applies t
    ```
    Use `prototype`, `feature`, or `prototype -> feature` for `<playbook>`, and link any prototype report under `{TASK_DIR}/research/`.
 2. When the user changes a selection, record their preference in the plan, update or remove the header, and remove obsolete playbook entries from the context manifests. Keep any useful research report.
-3. In Phase 1 step 1.3, add the installed feature playbook to `implement.jsonl` and `check.jsonl` only if `feature` was selected. Use the project path, such as `.agents/skills/trellis-poteto-mode/playbooks/feature.md` or `.factory/skills/trellis-poteto-mode/playbooks/feature.md`.
+3. In Phase 1 step 1.3, add the installed feature playbook to `implement.jsonl` and `check.jsonl` only if `feature` was selected. Use the project path, such as `.agents/skills/trellis-poteto-mode/playbooks/feature.md` or `.claude/skills/trellis-poteto-mode/playbooks/feature.md`.
    Include any prototype report relevant to implementation in both manifests, even when the task used only `prototype`.
    ```bash
    python3 ./.trellis/scripts/task.py add-context <task-dir> implement <path> "<reason>"

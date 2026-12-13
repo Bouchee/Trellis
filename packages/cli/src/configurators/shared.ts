@@ -174,7 +174,7 @@ export function resolvePlaceholders(
  * `.agents/skills/` workspace alias — Codex, Gemini CLI 0.40+, etc.).
  *
  * Identical to {@link resolvePlaceholders} except that {@link CMD_REF} is
- * rendered in a platform-neutral form (`` `name` (Trellis command) ``)
+ * rendered in a platform-neutral form (`` `trellis-name` ``)
  * instead of substituting a platform-specific prefix. This is the only
  * placeholder that varies between platforms in the auto-triggered skill templates
  * from `common/skills/`, so
@@ -203,8 +203,8 @@ export function resolvePlaceholdersNeutral(
 
   // Neutral form for the only collision-causing placeholder
   result = result.replace(
-    RE_CMD_REF,
-    (_match, name: string) => `\`${name}\` (Trellis command)`,
+    /(`?)\{\{CMD_REF:([\w][\w-]*)\}\}\1/g,
+    (_match, _quote, name: string) => `\`trellis-${name}\``,
   );
   result = result.replace(RE_EXECUTOR_AI, context.executorAI);
   result = result.replace(RE_USER_ACTION_LABEL, context.userActionLabel);
