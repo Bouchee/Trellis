@@ -7,4 +7,4 @@ publish = false
 [dependencies]
 trellis-core = { path = "../trellis-core" }
 serde_json.workspace = true
-clap = { version = "4", features = ["derive"] }
+clap = { version = "4", features = ["derive", "string"] }
