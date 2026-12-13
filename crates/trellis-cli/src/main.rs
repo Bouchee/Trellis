@@ -1,3 +1,4 @@
+mod local;
 use clap::{Args, Parser, Subcommand};
 use serde_json::json;
 use std::{env, io::Write, process::Command};
@@ -11,6 +12,16 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Action {
+    /// Search project journals locally.
+    Mem {
+        #[command(subcommand)]
+        command: local::Mem,
+    },
+    /// Exchange messages between local sessions in this project.
+    Channel {
+        #[command(subcommand)]
+        command: local::Channel,
+    },
     /// Read a platform event on stdin and emit its native response.
     Hook {
         #[arg(value_parser=["session-start","inject-workflow-state","inject-subagent-context","inject-shell-session-context","write-trellis-context","statusline"])]
@@ -24,7 +35,7 @@ enum Action {
         #[arg(value_parser=["create","start","archive","sync"])]
         event: String,
     },
-    /// Preview project template updates without writing files.
+    /// Preview or apply project template updates.
     Update {
         #[arg(long)]
         dry_run: bool,
@@ -416,6 +427,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let developer = trellis_core::developer(root);
     let (context, output, status, owner) = match cli.command {
         Action::Init { .. } | Action::Update { .. } | Action::Hook { .. } => unreachable!(),
+        Action::Mem { command } => return command.run(root),
+        Action::Channel { command } => return command.run(root),
         Action::Linear { event } => {
             let path = env::var_os("TASK_JSON_PATH").ok_or("Missing TASK_JSON_PATH")?;
             trellis_core::lifecycle::Store::open(root)?

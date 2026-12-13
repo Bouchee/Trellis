@@ -100,6 +100,13 @@ with tempfile.TemporaryDirectory() as tmp:
     assert "Native task" in run("hook", "statusline", "--platform", "claude")
     run("session", "add", "--title", "Portable journal", "--no-commit")
     assert b"Portable journal" in (root / ".trellis/workspace/alice/journal-1.md").read_bytes()
+    hit = json.loads(run("mem", "search", "portable journal", "--limit", "1"))
+    assert "Portable journal" in hit["text"] and "alice" in hit["path"]
+    post = json.loads(run("channel", "post", "设备", "first message"))
+    assert json.loads(run("channel", "messages", "设备", context="codex_second")) == post
+    assert "Native task" in run("context", "--mode", "default")
+    assert "trellis channel spawn" not in (root / ".agents/skills/trellis-channel/SKILL.md").read_text("utf8")
+    original = root
     # Replicate only shared project data. Device-local identity and sessions stay local.
     other = base / "other"
     shutil.copytree(root, other, ignore=shutil.ignore_patterns(".runtime", ".developer", ".current-task"))
@@ -110,8 +117,29 @@ with tempfile.TemporaryDirectory() as tmp:
     assert "bob" == run("developer", "get")
     assert b"Portable journal" in (root / ".trellis/workspace/alice/journal-1.md").read_bytes()
     assert "Already up to date!" in run("update", "--dry-run")
-    assert all(tree()[k] == v for k, v in initial.items() if not k.startswith(
+    snapshot = tree()
+    assert all(snapshot[k] == v for k, v in initial.items() if not k.startswith(
         (".trellis/workspace/", ".trellis/.developer", ".trellis/tasks/")))
+    assert not (root / ".trellis/.runtime/channels").exists()
+    run("session", "add", "--title", "Second device", "--no-commit", context="codex_second")
+    shutil.copytree(root / ".trellis/workspace/bob", original / ".trellis/workspace/bob")
+    root = original
+    assert run("developer", "get") == "alice" and run("task", "current") == ref
+    assert "Second device" in run("mem", "search", "Second device")
+    version = root / ".trellis/.version"
+    saved = version.read_bytes()
+    version.write_bytes(b"999.0.0")
+    before = tree()
+    assert "blocked" in run("update", "--yes") and before == tree()
+    version.write_bytes(saved)
+    workflow = root / ".trellis/workflow.md"
+    workflow.write_bytes(b"other device changes")
+    run("update", "--create-new")
+    assert workflow.read_bytes() == b"other device changes"
+    assert workflow.with_suffix(".md.new").read_bytes() == initial[".trellis/workflow.md"]
+    local.rename(bindir / "temporarily-disabled")
+    assert not shutil.which("trellis")
+    (bindir / "temporarily-disabled").rename(local)
     print("PASS isolated PATH, native CLI, session hooks and device handoff", flush=True)
     all_commands = set()
     digests = {}
