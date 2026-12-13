@@ -28,6 +28,15 @@ permissions:
 
 jobs:
   native:
+    outputs:
+      part0: ${{ steps.fixture.outputs.part0 }}
+      part1: ${{ steps.fixture.outputs.part1 }}
+      part2: ${{ steps.fixture.outputs.part2 }}
+      part3: ${{ steps.fixture.outputs.part3 }}
+      part4: ${{ steps.fixture.outputs.part4 }}
+      part5: ${{ steps.fixture.outputs.part5 }}
+      part6: ${{ steps.fixture.outputs.part6 }}
+      part7: ${{ steps.fixture.outputs.part7 }}
     strategy:
       fail-fast: false
       matrix:
@@ -59,6 +68,10 @@ jobs:
       - run: python crates/trellis-cli/tests/developer.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }}
       - run: python crates/trellis-cli/tests/project.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }}
       - run: python crates/trellis-cli/tests/portable.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }} target/shared.json
+      - name: Prepare synthetic task and journals for native recipients
+        if: runner.os == 'Linux'
+        id: fixture
+        run: python crates/trellis-cli/tests/exchange.py target/debug/trellis-rs
       - name: Compare shared project paths and bytes against the portable reference
         run: python -c "from pathlib import Path; import hashlib; assert hashlib.sha256(Path('target/shared.json').read_bytes()).hexdigest() == Path('crates/trellis-cli/tests/shared.sha256').read_text().strip()"
       - run: python crates/trellis-cli/tests/apply.py target/debug/trellis-rs${{ runner.os == 'Windows' && '.exe' || '' }}
@@ -96,6 +109,17 @@ jobs:
       - run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }}
       - run: cargo +stable build --release --locked --target ${{ matrix.target }}
       - run: python crates/trellis-cli/distribution/package.py target/${{ matrix.target }}/release/${{ matrix.executable }} target/dist
+      - name: Resume Linux task without initializing the workspace
+        env:
+          PART0: ${{ needs.native.outputs.part0 }}
+          PART1: ${{ needs.native.outputs.part1 }}
+          PART2: ${{ needs.native.outputs.part2 }}
+          PART3: ${{ needs.native.outputs.part3 }}
+          PART4: ${{ needs.native.outputs.part4 }}
+          PART5: ${{ needs.native.outputs.part5 }}
+          PART6: ${{ needs.native.outputs.part6 }}
+          PART7: ${{ needs.native.outputs.part7 }}
+        run: python crates/trellis-cli/tests/exchange.py target/${{ matrix.target }}/release/${{ matrix.executable }}
       - uses: actions/upload-artifact@v4
         with:
           name: trellis-${{ matrix.package }}
