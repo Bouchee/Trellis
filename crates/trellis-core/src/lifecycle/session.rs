@@ -67,7 +67,7 @@ fn identity() -> Option<String> {
 
 impl Store<'_> {
     // Only use a fresh, unambiguous ticket for this command and checkout.
-    fn ticket(&self, command: &str, task: Option<&str>) -> Option<String> {
+    pub(super) fn ticket(&self, command: &str, task: Option<&str>) -> Option<String> {
         if !matches!(command, "current" | "finish" | "start") {
             return None;
         }
@@ -92,6 +92,7 @@ impl Store<'_> {
                         .as_f64()
                         .is_some_and(|n| now - n > 30.)
                 {
+                    let _ = fs::remove_file(&path);
                     continue;
                 }
                 if let Some(cwd) = ticket["cwd"].as_str().filter(|s| !s.is_empty()) {
@@ -135,6 +136,39 @@ impl Store<'_> {
         self.root.join(SESSIONS).join(format!("{id}.json"))
     }
 
+    pub(super) fn activate_for(
+        &self,
+        id: &str,
+        reference: &str,
+        changes: &mut Changes,
+    ) -> Result<()> {
+        let path = self.session(id);
+        fs::create_dir_all(self.root.join(SESSIONS))?;
+        if path.is_symlink() {
+            return Err("Refusing linked metadata".into());
+        }
+        let mut data = if path.try_exists()? {
+            object(&path).unwrap_or_else(|_| json!({}))
+        } else {
+            json!({})
+        };
+        let platform = id.split('_').next().unwrap_or_default();
+        data["platform"] = json!(match platform {
+            "claude" | "codex" | "cursor" | "gemini" | "kiro" | "copilot" | "droid" | "qoder"
+            | "dsh" | "snow" | "codebuddy" | "opencode" | "pi" | "trae" | "grok" | "kimi"
+            | "zcode" => platform,
+            _ => "session",
+        });
+        data["last_seen_at"] =
+            json!(chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true));
+        data["current_task"] = json!(reference);
+        if data.get("current_run").is_none() {
+            data["current_run"] = Value::Null;
+        }
+        changes.save(&path, &data)?;
+        Ok(())
+    }
+
     pub(super) fn activate(
         &self,
         command: &str,
@@ -145,26 +179,7 @@ impl Store<'_> {
         else {
             return Ok(false);
         };
-        let path = self.session(&id);
-        fs::create_dir_all(self.root.join(SESSIONS))?;
-        let mut data = if path.try_exists()? {
-            object(&path)?
-        } else {
-            json!({})
-        };
-        let platform = id.split('_').next().unwrap_or_default();
-        data["platform"] = json!(match platform {
-            "claude" | "codex" | "cursor" | "gemini" | "kiro" | "copilot" | "droid" | "qoder"
-            | "dsh" | "snow" | "codebuddy" | "opencode" => platform,
-            _ => "session",
-        });
-        data["last_seen_at"] =
-            json!(chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true));
-        data["current_task"] = json!(reference);
-        if data.get("current_run").is_none() {
-            data["current_run"] = Value::Null;
-        }
-        changes.save(&path, &data)?;
+        self.activate_for(&id, reference, changes)?;
         Ok(true)
     }
 
@@ -175,6 +190,9 @@ impl Store<'_> {
         if !allow_empty {
             for file in ["implement.jsonl", "check.jsonl"] {
                 let manifest = path.with_file_name(file);
+                if manifest.is_symlink() {
+                    return Err(format!("Refusing linked context manifest: {file}").into());
+                }
                 if manifest.is_file()
                     && !fs::read_to_string(manifest)?
                         .lines()
@@ -201,8 +219,10 @@ impl Store<'_> {
         if data["status"] == "planning" {
             data["status"] = json!("in_progress");
         }
+        let mut recorded_branch = None;
         if data["branch"].as_str().unwrap_or("").is_empty() {
             if let Some(branch) = self.branch() {
+                recorded_branch = Some(branch.clone());
                 data["branch"] = json!(branch);
             }
         }
@@ -210,8 +230,16 @@ impl Store<'_> {
             changes.save(&path, &data)?;
         }
         changes.commit();
-        self.hook("after_start", &path);
+        if let Some(branch) = recorded_branch {
+            if data["base_branch"].as_str().map(strip_blank) == Some(branch.as_str()) {
+                eprintln!(
+                    "Warning: '{branch}' is also this task's base_branch; a PR cannot target its own branch, and archive will refuse it."
+                );
+            }
+        }
         println!("Started: {reference}");
+        let _ = std::io::stdout().flush();
+        self.hook("after_start", &path);
         Ok(())
     }
 
@@ -230,24 +258,42 @@ impl Store<'_> {
         Ok(())
     }
 
-    fn active(&self, command: &str) -> Result<Option<(String, String)>> {
-        let Some(id) = identity().or_else(|| self.ticket(command, None)) else {
-            return Ok(None);
-        };
-        let path = self.session(&id);
+    fn session_id(&self, command: &str) -> Option<String> {
+        identity().or_else(|| self.ticket(command, None))
+    }
+
+    fn parse_session_task(data: &Value) -> Option<String> {
+        let reference = data["current_task"]
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())?;
+        let normalized = normalize_rel_input(reference);
+        let name = normalized.strip_prefix(".trellis/tasks/")?;
+        component(name).ok()?;
+        Some(name.to_owned())
+    }
+
+    pub(super) fn active_for(&self, id: &str) -> Result<Option<String>> {
+        let path = self.session(id);
+        if path.is_symlink() {
+            return Err("Refusing linked metadata".into());
+        }
         if !path.try_exists()? {
             return Ok(None);
         }
-        let data = object(&path)?;
-        let Some(reference) = data["current_task"].as_str().filter(|s| !s.is_empty()) else {
+        // Tolerate corrupt JSON or legacy non-repo-relative references so `current`
+        // reports no task instead of crashing, while `finish` can still clean up the file.
+        let Ok(data) = object(&path) else {
             return Ok(None);
         };
-        let normalized = reference.replace('\\', "/");
-        let name = normalized
-            .strip_prefix(".trellis/tasks/")
-            .ok_or("Invalid session path")?;
-        component(name)?;
-        Ok(Some((id, name.to_owned())))
+        Ok(Self::parse_session_task(&data))
+    }
+
+    fn active(&self, command: &str) -> Result<Option<(String, String)>> {
+        let Some(id) = self.session_id(command) else {
+            return Ok(None);
+        };
+        Ok(self.active_for(&id)?.map(|name| (id, name)))
     }
 
     pub fn current(&self) -> Result<Value> {
@@ -273,17 +319,40 @@ impl Store<'_> {
         Ok(result)
     }
 
-    pub fn finish(&self) -> Result<()> {
-        if let Some((id, name)) = self.active("finish")? {
-            fs::remove_file(self.session(&id))?;
+    pub(super) fn finish_for(&self, id: &str) -> Result<()> {
+        let session_path = self.session(id);
+        if session_path.is_symlink() {
+            return Err("Refusing linked metadata".into());
+        }
+        if !session_path.try_exists()? {
+            println!("No current task set");
+            return Ok(());
+        }
+        let valid_name = object(&session_path)
+            .ok()
+            .and_then(|d| Self::parse_session_task(&d));
+        fs::remove_file(&session_path)?;
+        if let Some(name) = valid_name {
+            println!("Cleared current task (was: {TASKS}/{name})");
+            let _ = std::io::stdout().flush();
             let path = self.record(&name);
-            if path.is_file() && !self.root.join(TASKS).join(&name).is_symlink() {
+            if path.is_file()
+                && !path.is_symlink()
+                && !self.root.join(TASKS).join(&name).is_symlink()
+            {
                 self.hook("after_finish", &path);
             }
-            println!("Cleared current task (was: {TASKS}/{name})");
         } else {
-            println!("No current task set");
+            println!("Cleared invalid session state");
         }
         Ok(())
+    }
+
+    pub fn finish(&self) -> Result<()> {
+        let Some(id) = self.session_id("finish") else {
+            println!("No current task set");
+            return Ok(());
+        };
+        self.finish_for(&id)
     }
 }

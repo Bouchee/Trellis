@@ -1,6 +1,6 @@
 use clap::{Args, Parser, Subcommand};
 use serde_json::json;
-use std::{env, process::Command};
+use std::{env, io::Write, process::Command};
 
 #[derive(Parser)]
 struct Cli {
@@ -344,9 +344,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         no_start,
                         force,
                     } => {
-                        println!(
-                            "{}",
-                            store.create(Create {
+                        let reference = store.create_task(
+                            Create {
                                 title,
                                 slug,
                                 description,
@@ -357,9 +356,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 base_branch,
                                 meta,
                                 no_start,
-                                force
-                            })?
-                        );
+                                force,
+                            },
+                            false,
+                        )?;
+                        println!("{reference}");
+                        let _ = std::io::stdout().flush();
+                        store.run_hook("after_create", &root.join(&reference).join("task.json"));
                     }
                     TaskCommand::Start {
                         dir,
@@ -392,10 +395,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         name,
                         no_commit,
                         skip_branch_validation,
-                    } => println!(
-                        "{}",
-                        store.archive(&name, no_commit, skip_branch_validation)?
-                    ),
+                    } => {
+                        let dest =
+                            store.archive_task(&name, no_commit, skip_branch_validation, false)?;
+                        println!("{dest}");
+                        let _ = std::io::stdout().flush();
+                        store.run_hook("after_archive", &root.join(&dest).join("task.json"));
+                    }
                     TaskCommand::List { .. } => unreachable!(),
                 }
                 return Ok(());

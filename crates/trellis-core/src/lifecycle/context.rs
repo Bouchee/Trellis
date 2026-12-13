@@ -62,16 +62,20 @@ impl Store<'_> {
         let spec = self.root.join(".trellis/spec");
         let mut packages = vec![];
         // Keep YAML declaration order, including a non-alphabetical default package.
-        if path.is_file() {
-            let yaml: Yaml = serde_yaml_ng::from_slice(&fs::read(path)?)?;
-            if let Some(map) = yaml["packages"].as_mapping() {
-                for (name, cfg) in map {
-                    let name = name.as_str().ok_or("Invalid package name")?;
-                    component(name)?;
-                    let kind = cfg["type"].as_str().unwrap_or("local");
-                    let path = cfg["path"].as_str().or(cfg.as_str()).unwrap_or(name);
-                    packages.push(json!({"name":name,"path":path,"type":kind,"default":self.config["default_package"]==name,
-                        "specLayers":layers(&spec.join(name)),"isSubmodule":kind=="submodule","isGitRepo":cfg["git"].as_bool().unwrap_or(false)}));
+        if path.is_file() && !path.is_symlink() {
+            if let Some(yaml) = fs::read(path)
+                .ok()
+                .and_then(|bytes| serde_yaml_ng::from_slice::<Yaml>(&bytes).ok())
+            {
+                if let Some(map) = yaml["packages"].as_mapping() {
+                    for (name, cfg) in map {
+                        let name = name.as_str().ok_or("Invalid package name")?;
+                        component(name)?;
+                        let kind = cfg["type"].as_str().unwrap_or("local");
+                        let path = cfg["path"].as_str().or(cfg.as_str()).unwrap_or(name);
+                        packages.push(json!({"name":name,"path":path,"type":kind,"default":self.config["default_package"]==name,
+                            "specLayers":layers(&spec.join(name)),"isSubmodule":kind=="submodule","isGitRepo":cfg["git"].as_bool().unwrap_or(false)}));
+                    }
                 }
             }
         }
