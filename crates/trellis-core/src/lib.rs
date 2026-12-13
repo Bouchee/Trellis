@@ -13,8 +13,11 @@ pub fn tasks(root: &Path, status: Option<&str>, owner: Option<&str>) -> io::Resu
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
         let name = entry.file_name().to_string_lossy().into_owned();
+        if name == "archive" || !entry.file_type()?.is_dir() {
+            continue;
+        }
         let path = entry.path().join("task.json");
-        if name == "archive" || !path.is_file() {
+        if path.is_symlink() || !path.is_file() {
             continue;
         }
         let data = fs::read(path).and_then(|bytes| {

@@ -47,6 +47,20 @@ fn slug(title: &str, explicit: Option<String>, prefix: &str) -> Result<String> {
 }
 
 impl Store<'_> {
+    fn codex_uses_manifests(&self) -> bool {
+        if !self.root.join(".codex").is_dir() {
+            return false;
+        }
+        match &self.config["codex"]["dispatch_mode"] {
+            Value::Null => true,
+            Value::String(mode) => matches!(
+                mode.trim().to_ascii_lowercase().as_str(),
+                "auto" | "sub-agent"
+            ),
+            _ => false,
+        }
+    }
+
     fn manifests(&self) -> bool {
         [
             ".claude",
@@ -67,21 +81,31 @@ impl Store<'_> {
         ]
         .iter()
         .any(|p| self.root.join(p).is_dir())
-            || (self.root.join(".codex").is_dir()
-                && self.config["codex"]["dispatch_mode"] != "inline")
+            || self.codex_uses_manifests()
     }
 
     pub fn create(&self, args: Create) -> Result<String> {
+        self.create_task(args, true)
+    }
+
+    pub fn create_task(&self, args: Create, run_hooks: bool) -> Result<String> {
         let title = args.title;
-        let description = args.description.trim();
-        if title.trim().is_empty() || description.is_empty() {
+        let description = strip_blank(&args.description);
+        if strip_blank(&title).is_empty() || description.is_empty() {
             return Err("Title and description are required".into());
+        }
+        if !matches!(args.priority.as_str(), "P0" | "P1" | "P2" | "P3") {
+            return Err(format!(
+                "Invalid priority: {} (expected P0, P1, P2, or P3)",
+                args.priority
+            )
+            .into());
         }
         let developer = crate::developer(self.root);
         let owner = args
             .assignee
             .or_else(|| developer.clone())
-            .filter(|s| !s.trim().is_empty())
+            .filter(|s| !strip_blank(s).is_empty())
             .ok_or("No developer set")?;
         let creator = developer.as_ref().unwrap_or(&owner);
         let mut meta = json!({});
@@ -92,7 +116,10 @@ impl Store<'_> {
                 .ok_or("Expected --meta key=value")?;
             meta[key] = json!(val);
         }
-        let package = if let Some(packages) = self.config["packages"].as_object() {
+        let package = if let Some(packages) = self.config["packages"]
+            .as_object()
+            .filter(|m| !m.is_empty())
+        {
             if let Some(p) = args.package {
                 if !packages.contains_key(&p) {
                     return Err(format!("Unknown package: {p}").into());
@@ -105,6 +132,9 @@ impl Store<'_> {
                     .map(str::to_owned)
             }
         } else {
+            if args.package.is_some() {
+                eprintln!("Warning: --package ignored in single-repo project");
+            }
             None
         };
         let now = Local::now();
@@ -116,7 +146,11 @@ impl Store<'_> {
         let archive = base.join("archive");
         if archive.try_exists()? {
             for month in fs::read_dir(archive)? {
-                if month?.path().join(&name).try_exists()? {
+                let entry = month?;
+                if !entry.file_type()?.is_dir() {
+                    continue;
+                }
+                if entry.path().join(&name).try_exists()? {
                     return Err("Task already archived".into());
                 }
             }
@@ -127,6 +161,10 @@ impl Store<'_> {
         }
         let base_branch = args
             .base_branch
+            .as_deref()
+            .map(strip_blank)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
             .or_else(|| {
                 self.git(&["symbolic-ref", "--short", "refs/remotes/origin/HEAD"])
                     .ok()
@@ -156,7 +194,7 @@ impl Store<'_> {
             if !prd.try_exists()? {
                 let body = format!(
                     include_str!("prd.txt"),
-                    title = title.trim(),
+                    title = strip_blank(&title),
                     description = description
                 );
                 changes.replace(&prd, Some(body.as_bytes()))?;
@@ -198,7 +236,9 @@ impl Store<'_> {
                 Err(e) => eprintln!("Warning: activation failed: {e}"),
             }
         }
-        self.hook("after_create", &self.record(&name));
+        if run_hooks {
+            self.hook("after_create", &self.record(&name));
+        }
         Ok(reference)
     }
 }

@@ -261,7 +261,10 @@ fn update_index(
 impl Store<'_> {
     fn session_defaults(&self, args: &mut Session) -> Result<()> {
         let (_, task) = self.active_record()?;
-        if let Some(map) = self.config["packages"].as_object() {
+        if let Some(map) = self.config["packages"]
+            .as_object()
+            .filter(|m| !m.is_empty())
+        {
             if let Some(p) = &args.package {
                 if !map.contains_key(p) {
                     return Err("Unknown package".into());
@@ -335,12 +338,23 @@ impl Store<'_> {
         let message = self.config["session_commit_message"]
             .as_str()
             .unwrap_or("chore: record journal");
-        self.git(&["add", "--", &journal, &index])?;
-        if !self
-            .git(&["diff", "--cached", "--name-only", "--", &journal, &index])?
-            .is_empty()
-        {
-            self.git(&["commit", "--only", "-m", message, "--", &journal, &index])?;
+        let (ok, _, err) = self.git_retry_index_lock(&["add", "--", &journal, &index])?;
+        if !ok {
+            if is_git_ignored_error(&err) {
+                print_gitignore_warning(&[journal, index]);
+                return Ok(());
+            }
+            return Err(err.into());
+        }
+        let (clean, _, _) =
+            self.git_output(&["diff", "--cached", "--quiet", "--", &journal, &index])?;
+        if !clean {
+            let (ok, _, err) = self.git_retry_index_lock(&[
+                "commit", "--only", "-m", message, "--", &journal, &index,
+            ])?;
+            if !ok {
+                return Err(err.into());
+            }
         }
         Ok(())
     }
@@ -468,14 +482,7 @@ impl Store<'_> {
             changes.replace(&idx, Some(text.as_bytes()))?;
         }
         changes.commit();
-        let setting = &self.config["session_auto_commit"];
-        let enabled = setting != false
-            && setting != 0
-            && !matches!(
-                setting.as_str().unwrap_or("").to_ascii_lowercase().as_str(),
-                "no" | "off" | "false" | "0"
-            );
-        if enabled && !args.no_commit && self.root.join(".git").exists() {
+        if self.auto_commit_enabled() && !args.no_commit && self.is_git_worktree() {
             self.save_commit(&relative, part)
                 .map_err(|e| format!("Session {number} saved; Git commit failed: {e}"))?;
         }
