@@ -4,6 +4,9 @@ version = "0.1.0"
 edition = "2021"
 publish = false
 
+[features]
+legacy-fixtures = []
+
 [dependencies]
 serde_json.workspace = true
 chrono = { version = "0.4", default-features = false, features = ["clock"] }

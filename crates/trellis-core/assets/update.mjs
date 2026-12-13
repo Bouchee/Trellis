@@ -14,8 +14,8 @@ const common = [
   ...Array.from(getAllAgents().keys(), p => ".trellis/agents/" + p),
   ".trellis/config.yaml", ".trellis/.gitignore", ".trellis/workflow.md", "AGENTS.md",
 ];
-const asset = new URL("./update.json.gz", import.meta.url);
-const bundle = JSON.parse(gunzipSync(readFileSync(new URL("./templates.json.gz", import.meta.url))));
+const asset = new URL("./legacy-update.json.gz", import.meta.url);
+const bundle = JSON.parse(gunzipSync(readFileSync(new URL("./legacy-templates.json.gz", import.meta.url))));
 const ids = new Map(bundle.strings.map((s, i) => [s, i]));
 const extra = [];
 const dirs = {};

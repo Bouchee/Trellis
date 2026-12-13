@@ -75,11 +75,20 @@ fn hash(text: &str) -> String {
 
 impl Bundle {
     pub fn load() -> Result<Self> {
+        #[cfg(feature = "legacy-fixtures")]
+        let bytes = include_bytes!("../../assets/legacy-templates.json.gz");
+        #[cfg(not(feature = "legacy-fixtures"))]
         let bytes = include_bytes!("../../assets/templates.json.gz");
         Ok(Self(serde_json::from_reader(GzDecoder::new(&bytes[..]))?))
     }
     fn host(&self) -> &Value {
-        &self.0[if cfg!(windows) { "python" } else { "python3" }]
+        &self.0[if !cfg!(feature = "legacy-fixtures") {
+            "portable"
+        } else if cfg!(windows) {
+            "python"
+        } else {
+            "python3"
+        }]
     }
     pub fn platforms(&self) -> Result<Vec<&str>> {
         Ok(self.host()["platforms"]
@@ -262,6 +271,11 @@ impl Bundle {
     }
 
     pub fn init(&self, root: &Path, options: Init<'_>) -> Result<usize> {
+        if !cfg!(feature = "legacy-fixtures")
+            && checked(root, ".trellis/scripts/task.py")?.is_file()
+        {
+            return Err("Legacy workspace detected. Preview migration with trellis update --dry-run before changing templates.".into());
+        }
         let mut files = self.project(root, options.monorepo)?;
         let selected = if options.selected.is_empty() {
             strings(&self.0["defaults"]).collect()

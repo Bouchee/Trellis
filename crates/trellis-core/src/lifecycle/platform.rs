@@ -1,0 +1,307 @@
+//! Native platform event protocol. Only stdin metadata and checked project paths
+//! participate in context injection. Never execute tool-input commands.
+use super::*;
+use crate::project::checked;
+use std::io::Read;
+
+fn string(v: &Value) -> &str {
+    v.as_str().unwrap_or_default()
+}
+fn envelope(event: &str, body: &str) -> Value {
+    json!({"hookSpecificOutput":{"hookEventName":event,"additionalContext":body}})
+}
+
+fn skip(text: &str, keyword: &str) -> bool {
+    !keyword.is_empty()
+        && text
+            .split(|c: char| !c.is_alphanumeric() && c != '-' && c != '_')
+            .any(|s| s.eq_ignore_ascii_case(keyword))
+}
+
+fn bounded(path: &Path, cap: usize) -> Result<String> {
+    if !path.is_file() {
+        return Ok(String::new());
+    }
+    let mut bytes = Vec::new();
+    fs::File::open(path)?
+        .take(cap.saturating_add(1) as u64)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() > cap {
+        bytes.truncate(cap);
+        return Ok(format!("{}\n[truncated]", String::from_utf8_lossy(&bytes)));
+    }
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+impl Store<'_> {
+    fn breadcrumb(&self, platform: &str, state: &Value) -> Result<String> {
+        let task = &state["current_task"];
+        let status = if state.get("error").is_some() {
+            "task_error"
+        } else {
+            task["status"].as_str().unwrap_or("no_task")
+        };
+        let mode = if platform == "codex" && self.config["codex"]["dispatch_mode"] == "inline" {
+            "-inline"
+        } else {
+            ""
+        };
+        let text = bounded(&checked(self.root, ".trellis/workflow.md")?, 2_000_000)?;
+        let mut body = String::new();
+        for name in [format!("{status}{mode}"), status.into()] {
+            let mut active = false;
+            for line in text.lines() {
+                if line.trim() == format!("[workflow-state:{name}]") {
+                    active = true;
+                    continue;
+                }
+                if active {
+                    if line.trim() == format!("[/workflow-state:{name}]") {
+                        break;
+                    }
+                    body.push_str(line);
+                    body.push('\n');
+                }
+            }
+            if !body.is_empty() {
+                break;
+            }
+        }
+        if body.is_empty() {
+            body = "Read .trellis/workflow.md and run trellis task current --source.".into()
+        }
+        Ok(format!(
+            "<workflow-state>\nStatus: {status}\nTask: {}\n{}\n</workflow-state>",
+            task["dir"].as_str().unwrap_or("(none)"),
+            body.trim()
+        ))
+    }
+
+    fn session_overview(&self, platform: &str, state: &Value) -> Result<String> {
+        let info = self.snapshot("default")?;
+        let summary = self.render_context("default", &info)?;
+        let phase = self.phase(None, Some(platform)).unwrap_or_default();
+        Ok(format!(
+            "<trellis-context>\n{summary}\n{phase}\n{}\n</trellis-context>",
+            self.breadcrumb(platform, state)?
+        ))
+    }
+
+    fn agent_context(&self, dir: &str, role: &str) -> Result<String> {
+        let limits = &self.config["context_injection"];
+        let cap = |key: &str, default: usize| match limits[key].as_u64() {
+            Some(0) => usize::MAX,
+            Some(n) => n as usize,
+            None => default,
+        };
+        let total = cap("max_total_bytes", 131072);
+        let mut out = format!("Active task: {dir}\n");
+        let mut sources = vec![];
+        if role != "research" {
+            let file = checked(self.root, &format!("{dir}/{role}.jsonl"))?;
+            for row in bounded(&file, 1_048_576)?.lines() {
+                let Ok(item) = serde_json::from_str::<Value>(row) else {
+                    continue;
+                };
+                if let Some(key) = item["file"].as_str() {
+                    sources.push((normalize_rel_input(key), cap("max_file_bytes", 32768)));
+                }
+            }
+        }
+        for artifact in ["prd.md", "design.md", "implement.md"] {
+            sources.push((
+                format!("{dir}/{artifact}"),
+                cap("max_artifact_bytes", 65536),
+            ));
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        for (key, limit) in sources {
+            if !seen.insert(key.clone()) {
+                continue;
+            }
+            let Ok(path) = checked(self.root, &key) else {
+                continue;
+            };
+            if !path.exists() {
+                continue;
+            }
+            let header = format!("\n## {key}\n");
+            if out.len() + header.len() > total {
+                break;
+            }
+            out += &header;
+            if path.is_file() {
+                let body = bounded(&path, limit.min(total - out.len()))?;
+                if out.len() + body.len() <= total {
+                    out += &body
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    fn shell_ticket(&self, input: &Value) -> Result<Option<String>> {
+        let cmd = input["command"]
+            .as_str()
+            .or_else(|| input["tool_input"]["command"].as_str())
+            .or_else(|| input["toolInput"]["command"].as_str())
+            .unwrap_or_default();
+        let words = cmd.split_whitespace().collect::<Vec<_>>();
+        let mut cmds = vec![];
+        for (n, chunk) in words.windows(3).enumerate() {
+            if !matches!(
+                chunk[0],
+                "trellis" | "trellis.exe" | "trellis-rs" | "trellis-rs.exe"
+            ) || chunk[1] != "task"
+            {
+                continue;
+            }
+            let task = words.get(n + 3).map(|v| v.trim_matches(['\'', '"', ';']));
+            cmds.push(json!({"name":chunk[2],"task_ref":task}));
+        }
+        let id = std::env::var("TRELLIS_CONTEXT_ID").unwrap_or_default();
+        if !cmds.is_empty() && !id.is_empty() {
+            component(&id)?;
+            let dir = checked(self.root, ".trellis/.runtime/shell-tickets")?;
+            fs::create_dir_all(&dir)?;
+            let now = chrono::Utc::now().timestamp_millis() as f64 / 1000.;
+            let ticket = json!({"context_key":id,"cwd":self.root,"subcommands":cmds,"created_at_epoch":now,"expires_at_epoch":now+30.});
+            let mut file = tempfile::Builder::new().suffix(".json").tempfile_in(dir)?;
+            file.write_all(ticket.to_string().as_bytes())?;
+            file.keep()?;
+        }
+        Ok(input
+            .get("command")
+            .map(|_| json!({"permission":"allow"}).to_string()))
+    }
+
+    pub fn platform_hook(
+        &self,
+        event: &str,
+        platform: &str,
+        mode: Option<&str>,
+        input: &Value,
+    ) -> Result<Option<String>> {
+        if event == "inject-shell-session-context" {
+            return self.shell_ticket(input);
+        }
+        let state = self.current()?;
+        let task = &state["current_task"];
+        let dir = task["dir"].as_str();
+        let text = match event {
+            "statusline" => {
+                let model = string(&input["model"]["display_name"]);
+                let label = if dir.is_some() {
+                    format!("{} ({})", string(&task["title"]), string(&task["status"]))
+                } else {
+                    "No active task".into()
+                };
+                let usage = input["context_window"]["used_percentage"]
+                    .as_f64()
+                    .map(|v| format!(" {v:.0}%"))
+                    .unwrap_or_default();
+                format!("{label}  {model}{usage}")
+            }
+            "session-start" => {
+                let body = self.session_overview(platform, &state)?;
+                if platform == "kiro" {
+                    body
+                } else {
+                    let mut response = envelope("SessionStart", &body);
+                    if platform == "codex" {
+                        response["systemMessage"] = json!(format!(
+                            "Trellis context injected ({} chars)",
+                            body.chars().count()
+                        ))
+                    } else if platform != "zcode" {
+                        response["additional_context"] = json!(body)
+                    }
+                    response.to_string()
+                }
+            }
+            "inject-workflow-state" => {
+                let keyword = self.config["prompt_injection"]["skip_keyword"]
+                    .as_str()
+                    .unwrap_or("no-trellis");
+                if skip(string(&input["prompt"]), keyword) {
+                    return Ok(None);
+                }
+                let body = self.breadcrumb(platform, &state)?;
+                if platform == "kiro" {
+                    body
+                } else {
+                    envelope(
+                        if platform == "gemini" {
+                            "BeforeAgent"
+                        } else {
+                            "UserPromptSubmit"
+                        },
+                        &body,
+                    )
+                    .to_string()
+                }
+            }
+            "inject-subagent-context" => {
+                let tool = input
+                    .get("tool_input")
+                    .or_else(|| input.get("toolInput"))
+                    .unwrap_or(input);
+                let raw = tool["subagent_type"]
+                    .as_str()
+                    .or_else(|| tool["agent_type"].as_str())
+                    .or_else(|| input["agent_type"].as_str())
+                    .unwrap_or_default();
+                let role = raw.strip_prefix("trellis-").unwrap_or(raw);
+                if !matches!(role, "implement" | "check" | "research") {
+                    return Ok(None);
+                }
+                let prompt = string(&tool["prompt"]);
+                let explicit = prompt
+                    .lines()
+                    .next()
+                    .and_then(|l| l.strip_prefix("Active task: "))
+                    .map(str::trim);
+                let body = if let Some(task) = explicit.or(dir) {
+                    let Ok(name) = self.resolve(task) else {
+                        return Ok(None);
+                    };
+                    self.agent_context(&format!("{TASKS}/{name}"), role)?
+                } else if role == "research" {
+                    self.breadcrumb(platform, &state)?
+                } else {
+                    return Ok(None);
+                };
+                if platform == "codex" {
+                    envelope("SubagentStart", &body).to_string()
+                } else {
+                    let mut updated = tool.clone();
+                    updated["prompt"] = json!(format!("{body}\n\n{prompt}"));
+                    let mut result = json!({"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","updatedInput":updated}});
+                    if platform != "zcode" {
+                        result["updated_input"] = updated.clone();
+                        result["updatedInput"] = updated;
+                        result["permission"] = json!("allow");
+                    }
+                    result.to_string()
+                }
+            }
+            "write-trellis-context" => {
+                let body = match mode {
+                    Some("user") => self.breadcrumb(platform, &state)?,
+                    Some("subagent") if dir.is_some() => {
+                        self.agent_context(dir.unwrap_or_default(), "implement")?
+                    }
+                    _ => self.session_overview(platform, &state)?,
+                };
+                let file = checked(self.root, ".snow/log/trellis-context.txt")?;
+                if mode != Some("user") || !file.exists() {
+                    fs::create_dir_all(file.parent().ok_or("Missing log dir")?)?;
+                    write(&file, body.as_bytes())?;
+                }
+                json!({"additionalContext":body,"display":"Trellis context injected"}).to_string()
+            }
+            _ => return Err("Unknown hook event".into()),
+        };
+        Ok(Some(text))
+    }
+}

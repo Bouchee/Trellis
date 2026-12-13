@@ -253,10 +253,15 @@ impl Sources {
             let settings = files
                 .get_mut(".claude/settings.json")
                 .ok_or("--with-statusline requires Claude")?;
+            #[cfg(feature = "legacy-fixtures")]
             let assets: Value = serde_json::from_reader(GzDecoder::new(
-                &include_bytes!("../../assets/update.json.gz")[..],
+                &include_bytes!("../../assets/legacy-update.json.gz")[..],
             ))?;
+            #[cfg(feature = "legacy-fixtures")]
             let interpreter = if cfg!(windows) { "python" } else { "python3" };
+            #[cfg(not(feature = "legacy-fixtures"))]
+            let old = json!({"statusLine":{"type":"command","command":"trellis hook statusline --platform claude"}});
+            #[cfg(feature = "legacy-fixtures")]
             let old = json!({"statusLine":{"type":"command","command":format!("{interpreter} .claude/hooks/statusline.py")}});
             settings.0 = update::render(
                 ".claude/settings.json",
@@ -264,6 +269,7 @@ impl Sources {
                 settings.0.clone(),
             )
             .0;
+            #[cfg(feature = "legacy-fixtures")]
             files.insert(
                 ".claude/hooks/statusline.py".into(),
                 (

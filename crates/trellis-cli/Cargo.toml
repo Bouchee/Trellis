@@ -4,6 +4,9 @@ version = "0.1.0"
 edition = "2021"
 publish = false
 
+[features]
+legacy-fixtures = ["trellis-core/legacy-fixtures"]
+
 [dependencies]
 trellis-core = { path = "../trellis-core" }
 serde_json.workspace = true

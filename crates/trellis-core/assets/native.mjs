@@ -1,0 +1,105 @@
+// Compile the migration fixtures into a single OS-independent runtime.
+import {readFileSync, writeFileSync} from "node:fs";
+import {gzipSync, gunzipSync} from "node:zlib";
+
+function read(name) {
+  return JSON.parse(gunzipSync(readFileSync(new URL(name, import.meta.url))));
+}
+function save(name, object) {
+  const url = new URL(name, import.meta.url);
+  const text = JSON.stringify(object);
+  if (process.argv.includes("--check")) {
+    if (gunzipSync(readFileSync(url)).toString() !== text) throw new Error("Stale " + name);
+  } else writeFileSync(url, gzipSync(text, {level:9}));
+}
+
+const {python, python3, strings, ...meta} = read("./legacy-templates.json.gz");
+const updates = read("./legacy-update.json.gz");
+const skip = path => path.startsWith(".trellis/scripts/") || path.endsWith(".py");
+const commands = {
+  get_context:"context", task:"task", add_session:"session add",
+  get_developer:"developer get", init_developer:"developer init",
+};
+function nativeText(text) {
+  return text
+    .replace(/## Template File Registration \(Trellis-specific\)[\s\S]*$/, "## Portable template changes\n\nRegenerate the bundled resources after changing a managed template. Compare a new workspace with an updated one and confirm that local edits are preserved.\n")
+    .replace(/(?:\.claude\/hooks\/)?(inject-shell-session-context|inject-subagent-context|session-start)\.py/g,"trellis hook $1")
+    .replace(/workflow_phase\.py/g,"trellis context --mode phase")
+    .replace(/active_task\.py/g,"trellis task current")
+    .replace(/task_context\.py/g,"trellis task validate")
+    .replace(/task_utils\.py/g,"trellis task archive")
+    .replace("4. For script behavior needs, then edit `trellis`.","4. For runtime changes, edit the CLI source and rebuild the global executable.")
+    .replace("Local runtime. It can be customized, but only after understanding the call chain.","Global executable. Make changes in the source repository.")
+    .replace(/python3? (?:-X utf8 )?(?:\.\/)?\.trellis\/scripts\/hooks\/my_sync\.py/g, "my-sync")
+    .replace(/python3? (?:-X utf8 )?(?:\.\/)?\.trellis\/scripts\/hooks\/linear_sync\.py/g, "trellis linear")
+    .replace(/(?:python3? (?:-X utf8 )?)?(?:(?:\.\/)?\.trellis\/scripts\/)?\b(get_context|task|add_session|get_developer|init_developer)\.py\b/g,(_,key)=>"trellis "+commands[key])
+    .replace(/(?:\.trellis\/scripts\/)?common\/(?:active_task|session_context|task_store|task_context|task_utils)\.py/g,"trellis task --help")
+    .replace(/\.trellis\/scripts\/inject-workflow-state\.py/g,"trellis hook inject-workflow-state")
+    .replace(/\.trellis\/scripts\/?/g,"trellis")
+    .replace(/session_context\.py/g,"trellis context")
+    .replace(/inject-workflow-state\.py/g,"trellis hook inject-workflow-state")
+    .replace(/ --last 80 \\\n\s*\| python3 -c [^\n]+/g," --last 80")
+    .replace(/trellis task create-pr/g,"gh pr create")
+    .replace(/npx -y gitnexus mcp/g,"gitnexus mcp")
+    .replace(/npx gitnexus /g,"gitnexus ")
+    .replace(/Python platforms/g,"CLI platforms")
+    .replace(/Local Python runtime/g,"Global native CLI")
+    .replace(/Trellis CLI npm package/g,"Trellis CLI binary")
+    .replace(/through npm/g,"through the global CLI");
+}
+
+function adapt(path,text) {
+  // These three hosts load plugin modules directly. Only the host runs JS.
+  if (path.endsWith(".js") || path.endsWith(".ts")) {
+    text=text.replace(/^ *const (?:PYTHON_CMD|py) = .*$/gm,"")
+      .replace(/join\((\w+), "\.trellis", "scripts", "get_context\.py"\)/g,'join($1, ".trellis")')
+      .replace('execFileSync(PYTHON_CMD, [scriptPath,','execFileSync("trellis", ["context",')
+      .replace(/spawnSync\((?:py|"python3"), \[script\]/g,'spawnSync("trellis", ["context"]')
+      .replace(/\$\{process\.platform === "win32" \? "python" : "python3"\} /g,"")
+      .replace(/execSync\(\x60\$\{PYTHON_CMD\} "\$\{scriptPath\}"\x60/,'execSync("trellis context"')
+      .replace(/double-spawning python/g,"restarting the CLI");
+  }
+  if (path.endsWith(".json") || path.endsWith(".kiro.hook")) {
+    const rewrite = value => {
+      if (typeof value==="string") {
+        const hook=value.match(/^python3? (?:-X utf8 )?"?(?:\$\{ZCODE_PROJECT_DIR\}\/)?\.(\S+?)\/hooks\/([\w-]+)\.py"?(.*)$/);
+        if (hook) {
+          const platform=({"github/copilot":"copilot",factory:"droid"})[hook[1]]??hook[1];
+          return "trellis hook "+hook[2]+" --platform "+platform+hook[3];
+        }
+        return nativeText(value);
+      }
+      if (Array.isArray(value)) return value.map(rewrite);
+      if (value&&typeof value==="object") return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,rewrite(v)]));
+      return value;
+    };
+    if (/\.py\b|\.trellis\/scripts/.test(text)) return JSON.stringify(rewrite(JSON.parse(text)),null,2)+"\n";
+  }
+  return nativeText(text);
+}
+
+const ids=new Map();
+function compile(entries) {
+  const result={};
+  for(const [path,[id,managed]] of Object.entries(entries)) {
+    if(skip(path))continue;
+    const content=adapt(path,strings[id]??updates.extra[id-strings.length]);
+    if(!ids.has(content)) ids.set(content,ids.size);
+    result[path]=[ids.get(content),managed];
+  }
+  return result;
+}
+const groups = obj => Object.fromEntries(Object.entries(obj).map(([key,value])=>[key,compile(value)]));
+const portable={projects:groups(python3.projects),platforms:groups(python3.platforms)};
+const platforms=groups(updates.python3);
+const bodies=[...ids.keys()];
+for(const set of [portable.projects,portable.platforms,platforms]){
+  for(const [name,entries] of Object.entries(set)){
+    for(const [path,[i]] of Object.entries(entries)){
+      if(/\.trellis\/scripts\/|python3? (?:-X utf8 )?.*?\.py\b|PYTHON_CMD|python3? (?:-X utf8 )?\\?\.[a-z]+\/hooks\//.test(bodies[i])) throw new Error(name+" nonportable "+path);
+    }
+  }
+}
+save("./templates.json.gz",{...meta,portable,strings:bodies});
+save("./update.json.gz",{common:updates.common.filter(p=>!skip(p)),dirs:updates.dirs,migrations:updates.migrations,platforms,extra:[]});
+console.log(Object.keys(platforms).length+" platforms, "+bodies.length+" portable bodies");

@@ -3,6 +3,7 @@ mod archive;
 mod create;
 mod linear;
 mod manage;
+mod platform;
 mod runner;
 mod session;
 pub use create::Create;

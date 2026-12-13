@@ -11,7 +11,7 @@ import { setResolvedPythonCommand } from "../../../packages/cli/dist/configurato
 import { startRecordingWrites, stopRecordingWrites, setWriteMode } from "../../../packages/cli/dist/utils/file-writer.js";
 
 const cli = fileURLToPath(new URL("../../../packages/cli/bin/trellis.js", import.meta.url));
-const bundle = new URL("./templates.json.gz", import.meta.url);
+const bundle = new URL("./legacy-templates.json.gz", import.meta.url);
 const tools = getInitToolChoices();
 const strings = [];
 const ids = new Map();
