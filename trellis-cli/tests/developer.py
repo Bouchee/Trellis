@@ -9,7 +9,7 @@ import subprocess
 import sys
 import tempfile
 
-source = Path(__file__).resolve().parents[3]
+source = Path(__file__).resolve().parents[2]
 binary = [str(Path(sys.argv[1]).resolve())] if len(sys.argv) > 1 else None
 env = {k: v for k, v in os.environ.items()
        if not k.startswith(("GIT_", "TRELLIS_"))}

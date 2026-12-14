@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-root = Path(__file__).resolve().parents[3]
+root = Path(__file__).resolve().parents[2]
 binary = Path(sys.argv[1]).resolve()
 env = dict(os.environ, TRELLIS_DEVELOPER="zerob", PYTHONUTF8="1")
 

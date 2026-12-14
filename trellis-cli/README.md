@@ -80,7 +80,7 @@ The legacy-fixtures feature builds a separate CLI from the frozen 0.6.17 resourc
 ```sh
 cargo build --locked
 cargo build --locked --features trellis-rs/legacy-fixtures --target-dir target/legacy
-python3 crates/trellis-cli/tests/migrate_native.py target/debug/trellis-rs target/legacy/debug/trellis-rs
+python3 trellis-cli/tests/migrate_native.py target/debug/trellis-rs target/legacy/debug/trellis-rs
 ```
 
 Run `cargo run --locked --example assets -- --check` to verify the native bundles.

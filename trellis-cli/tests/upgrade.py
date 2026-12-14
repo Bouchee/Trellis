@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 
-repo = Path(__file__).resolve().parents[3]
+repo = Path(__file__).resolve().parents[2]
 exe = Path(sys.argv[1]).resolve()
 windows = os.name == "nt"
 name = "trellis.exe" if windows else "trellis"
@@ -39,7 +39,8 @@ with tempfile.TemporaryDirectory() as tmp:
     folder.mkdir()
     package.mkdir()
     source = base/"source"
-    shutil.copytree(repo/"crates",source/"crates",ignore=shutil.ignore_patterns("target","__pycache__"))
+    for package_dir in ("trellis-cli", "trellis-core"):
+        shutil.copytree(repo / package_dir, source / package_dir, ignore=shutil.ignore_patterns("target", "__pycache__"))
     for f in ["Cargo.toml","Cargo.lock"]:
         content=(repo/f).read_text("utf8")
         if f=="Cargo.toml":

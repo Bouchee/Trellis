@@ -1,4 +1,4 @@
-[English](README.md) · [候选版说明](crates/trellis-cli/distribution/notes/rust-v1.0.0-rc.2.md) · [命令行指南](crates/trellis-cli/README.md)
+[English](README.md) · [候选版说明](trellis-cli/distribution/notes/rust-v1.0.0-rc.2.md) · [命令行指南](trellis-cli/README.md)
 
 Trellis 把 AI 编程任务的上下文保存在项目仓库里。换个会话继续开发时，智能体可以查到上次确认的需求、项目约定和已经做过的验证。
 
@@ -41,7 +41,7 @@ trellis task list
 
 例如，开发 CSV 导出功能时，先在任务计划中约定列顺序和字符编码。实现后，把用于验证的样例文件记入日志。下次打开新会话，运行 `trellis task list`，将任务路径交给智能体。对于状态为 `in_progress` 的任务，可用 `trellis task bind TASK_PATH` 绑定当前会话，避免重复触发启动钩子。
 
-复杂任务可使用 [Poteto 规划指南](crates/trellis-core/assets/source/trellis-poteto-mode/SKILL.md)。用 `prototype` 在独立目录对比方案，用 `feature` 规划接口和可并行开展的工作。
+复杂任务可使用 [Poteto 规划指南](trellis-core/assets/source/trellis-poteto-mode/SKILL.md)。用 `prototype` 在独立目录对比方案，用 `feature` 规划接口和可并行开展的工作。
 
 ## 已有项目
 
@@ -70,8 +70,8 @@ trellis update --dry-run
 
 检查工作区报告中的 `legacy_python` 是否为 `false`，并确认预览中待迁移项为零。此后，所有设备都应使用原生 CLI 操作该项目。
 
-迁移必须生成恢复数据。将备份目录排除在共享同步之外，另行保存命令输出的 SHA-256。具体步骤见[恢复指南](crates/trellis-cli/README.md#legacy-migration-rehearsal)。运行 `trellis local-state` 可查看设备状态目录。[导入开发者身份和会话](crates/trellis-cli/README.md#new-workspaces)需要单独操作。
+迁移必须生成恢复数据。将备份目录排除在共享同步之外，另行保存命令输出的 SHA-256。具体步骤见[恢复指南](trellis-cli/README.md#legacy-migration-rehearsal)。运行 `trellis local-state` 可查看设备状态目录。[导入开发者身份和会话](trellis-cli/README.md#new-workspaces)需要单独操作。
 
-[维护原生模板](crates/trellis-core/assets/README.md) · [在无 Node.js 环境中构建和测试](crates/trellis-cli/README.md#development)
+[维护原生模板](trellis-core/assets/README.md) · [在无 Node.js 环境中构建和测试](trellis-cli/README.md#development)
 
 [上游项目](https://github.com/mindfold-ai/Trellis) · [AGPL-3.0](LICENSE)

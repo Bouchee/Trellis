@@ -10,9 +10,9 @@ import tempfile
 import tomllib
 
 exe = Path(sys.argv[1]).resolve()
-repo = Path(__file__).resolve().parents[3]
+repo = Path(__file__).resolve().parents[2]
 cli = tomllib.loads((repo / "Cargo.toml").read_text("utf8"))["workspace"]["package"]["version"]
-meta = json.loads((repo / "crates/trellis-core/assets/versions.json").read_bytes())
+meta = json.loads((repo / "trellis-core/assets/versions.json").read_bytes())
 ref = os.environ.get("GITHUB_REF", "")
 if ref.startswith("refs/tags/") and ref != "refs/tags/rust-v" + cli:
     raise SystemExit(f"Expected rust-v{cli}, got {ref}")
@@ -78,7 +78,7 @@ with tempfile.TemporaryDirectory() as tmp:
             assert "Unsupported workspace format" in run(*cmd, fail=True)
         assert before == snapshot()
     marker.unlink()
-    legacy = json.loads(gzip.decompress((repo / "crates/trellis-core/assets/legacy-templates.json.gz").read_bytes()))
+    legacy = json.loads(gzip.decompress((repo / "trellis-core/assets/legacy-templates.json.gz").read_bytes()))
     for host in ("python", "python3"):
         hashes = {}
         for path, (index, owned) in legacy[host]["projects"]["fullstack"].items():
