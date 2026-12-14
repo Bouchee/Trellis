@@ -1,8 +1,8 @@
-[English](README.md) · [候选版说明](crates/trellis-cli/distribution/notes/rust-v1.0.0-rc.1.md) · [命令行指南](crates/trellis-cli/README.md)
+[English](README.md) · [候选版说明](crates/trellis-cli/distribution/notes/rust-v1.0.0-rc.2.md) · [命令行指南](crates/trellis-cli/README.md)
 
 Trellis 把 AI 编程任务的上下文保存在项目仓库里。换个会话继续开发时，智能体可以查到上次确认的需求、项目约定和已经做过的验证。
 
-本项目是 [Trellis](https://github.com/mindfold-ai/Trellis) 的 Rust 分支。使用 **1.0.0-rc.1** 预编译程序运行核心命令和托管钩子，无需安装 Node.js、Python 或 Rust 工具链。涉及 Git 的操作仍需安装 Git。
+本项目是 [Trellis](https://github.com/mindfold-ai/Trellis) 的 Rust 分支。使用 **1.0.0-rc.2** 预编译程序运行核心命令和托管钩子，无需安装 Node.js、Python 或 Rust 工具链。涉及 Git 的操作仍需安装 Git。
 
 ## 安装命令行工具
 
@@ -13,7 +13,7 @@ Trellis 把 AI 编程任务的上下文保存在项目仓库里。换个会话�
 | macOS ARM64 | `sh install.sh` | `~/.local/bin` |
 | Windows AMD64 | `pwsh -NoProfile -File .\install.ps1` | `%LOCALAPPDATA%\Trellis\bin` |
 
-重启终端和编辑器，运行 `trellis --version`，确认版本为 `1.0.0-rc.1`。如果仍显示旧版，macOS 用户可运行 `type -a trellis`，Windows 用户可运行 `Get-Command trellis -All`。检查终端和编辑器的 PATH，确保原生程序目录排在旧版 npm 启动器之前。
+重启终端和编辑器，运行 `trellis --version`，确认版本为 `1.0.0-rc.2`。如果仍显示旧版，macOS 用户可运行 `type -a trellis`，Windows 用户可运行 `Get-Command trellis -All`。检查终端和编辑器的 PATH，确保原生程序目录排在旧版 npm 启动器之前。
 
 从源码构建时，在仓库根目录运行 `cargo build --locked --release`。将生成的 `target/release/trellis-rs` 以 `trellis` 的名称放到 PATH 中，供钩子调用。Windows 下保留 `.exe` 扩展名。
 
