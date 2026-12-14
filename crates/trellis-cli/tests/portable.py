@@ -87,10 +87,23 @@ with tempfile.TemporaryDirectory() as tmp:
     for kind in ["implement", "check"]:
         run("task", "add-context", ref, kind, ".trellis/workflow.md", "test")
     run("task", "validate", ref)
+
+    def compact_session(platform):
+        start = json.loads(run("hook", "session-start", "--platform", platform, payload="{}"))
+        body = start["hookSpecificOutput"]["additionalContext"]
+        assert "Phase Index" not in body and "<workflow-state>" not in body
+        assert start.get("additional_context", body) == body
+        return body
+
+    for host in ("codex", "droid"):
+        idle = compact_session(host)
+        assert "No active task" in idle and "Native task" not in idle and len(idle) < 500
     run("task", "start", ref)
     assert run("task", "current") == ref
-    start = json.loads(run("hook", "session-start", "--platform", "codex", payload="{}"))
-    assert "Native task" in start["hookSpecificOutput"]["additionalContext"]
+    for host in ("codex", "droid"):
+        active = compact_session(host)
+        assert "Native task" in active and ref in active
+        assert "<workflow-state>" in run("hook", "inject-workflow-state", "--platform", host, payload="{}")
     hook = ["hook", "inject-workflow-state", "--platform", "gemini"]
     assert "BeforeAgent" in run(*hook, payload="{}")
     assert not run(*hook, payload="bad")

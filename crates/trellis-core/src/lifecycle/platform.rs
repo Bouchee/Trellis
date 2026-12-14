@@ -78,6 +78,25 @@ impl Store<'_> {
     }
 
     fn session_overview(&self, platform: &str, state: &Value) -> Result<String> {
+        // Codex and Droid receive the workflow rules separately on UserPromptSubmit.
+        if matches!(platform, "codex" | "droid") {
+            let task = &state["current_task"];
+            let current = if state.get("error").is_some() {
+                "Task resolution failed. Run trellis task current --source.".into()
+            } else if let Some(dir) = task["dir"].as_str() {
+                format!(
+                    "{} ({}) at {dir}",
+                    string(&task["title"]),
+                    string(&task["status"])
+                )
+            } else {
+                "No active task".into()
+            };
+            return Ok(format!(
+                "<trellis-context>\nDeveloper: {}\nCurrent task: {current}\nFor details run trellis context or trellis context --mode phase --step <step>.\n</trellis-context>",
+                crate::developer(self.root).as_deref().unwrap_or("(unset)")
+            ));
+        }
         let info = self.snapshot("default")?;
         let summary = self.render_context("default", &info)?;
         let phase = self.phase(None, Some(platform)).unwrap_or_default();
