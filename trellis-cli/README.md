@@ -33,7 +33,7 @@ Use `trellis --version` for the program and `trellis version --json` for all thr
 - .trellis/.version records the CLI version that last initialized or updated the workspace. A CLI installation alone leaves existing projects untouched.
 - .trellis/.workflow-version records the workflow source and version, currently pstack-ste@1.3.1. Custom registry workflows use custom:ID.
 - Legacy migration accepts workspace versions up to and including 0.6.17. Script and receipt checks still apply. Native workspaces use `trellis update` without `--migrate`. Once migrated, use the new CLI for updates on every device. Old clients can misinterpret Rust versions as historical template releases and replay migrations.
-- Rust release tags use rust-v followed by the exact Cargo version. Only macOS ARM64 and Windows AMD64 artifacts are built. The Rust branch has no npm publishing workflow. Check the default branch separately before publishing a GitHub Release.
+- Rust release tags use rust-v followed by the exact Cargo version. Release archives cover macOS ARM64 and Windows AMD64. Linux users can build from source with `cargo build --locked --release` and put `target/release/trellis-rs` on PATH as `trellis`. The Rust branch has no npm publishing workflow. Check the default branch separately before publishing a GitHub Release.
 
 ### Release procedure
 

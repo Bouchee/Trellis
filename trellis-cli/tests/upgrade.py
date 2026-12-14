@@ -61,7 +61,7 @@ with tempfile.TemporaryDirectory() as tmp:
     pin=hashlib.sha256(old.read_bytes()).hexdigest()
     receipt.write_text(pin)
     shutil.copy2(exe,package/name)
-    meta={"schema":1,"version":version,"platform":"windows-amd64" if windows else "macos-arm64",
+    meta={"schema":1,"version":version,"platform":{"win32":"windows-amd64","darwin":"macos-arm64","linux":"linux-amd64"}[sys.platform],
           "filename":name,"size":exe.stat().st_size,"sha256":hashlib.sha256(exe.read_bytes()).hexdigest()}
     args=["--package",package,"--key"]
     key=sign()

@@ -84,10 +84,11 @@ with tempfile.TemporaryDirectory() as tmp:
         assert live.read_bytes() == files[name]
         invoke("uninstall")
         assert not live.exists() and not receipt.exists()
-        if platform == "macos-arm64":
+        if platform != "windows-amd64":
             home = base.resolve() / "home"
             home.mkdir()
-            profile = home / ".zprofile"
+            env["SHELL"] = "/bin/bash"
+            profile = home / (".zprofile" if platform == "macos-arm64" else ".profile")
             profile.write_text("export OTHER=keep")
             env.pop("TRELLIS_BIN_DIR")
             env["HOME"] = str(home)
@@ -162,9 +163,7 @@ with tempfile.TemporaryDirectory() as tmp:
     else:
         raise AssertionError("Accepted wrong signing key")
     os.environ["TRELLIS_RELEASE_PUBLIC_KEY"] = keys[1]
-    if "-rc." in rc.VERSION:
-        # Simulate only the other platform's packaging metadata. Its native tests run separately.
-        other = next(p for p in rc.TARGETS if p != platform)
+    for other in rc.TARGETS.keys() - {platform}:
         alternate = base/("trellis-"+other)
         alternate.mkdir()
         other_name, other_installer = rc.TARGETS[other]
@@ -175,18 +174,18 @@ with tempfile.TemporaryDirectory() as tmp:
         (alternate/"manifest.json").write_text(json.dumps(fake))
         (alternate/"SHA256SUMS").write_bytes(f"{fake['sha256']}  {other_name}\n".encode())
         (alternate/"BUILD.txt").write_text(commit)
-        output = base/"assets"
-        for wrong_tag, wrong_commit in ((tag+"-wrong",commit),(tag,"f"*40)):
-            try:
-                rc.assemble(base,output,wrong_tag,wrong_commit)
-            except ValueError:
-                assert not output.exists()
-            else:
-                raise AssertionError("Accepted mismatched candidate metadata")
-        rc.assemble(base,output,tag,commit)
-        sums = (output/"SHA256SUMS").read_bytes()
-        assert len(sums.splitlines()) == 2 and rc.signature(sums) == (output/"SHA256SUMS.sig").read_bytes()
-        for line in sums.decode().splitlines():
-            digest, filename = line.split()
-            assert hashlib.sha256((output/filename).read_bytes()).hexdigest() == digest
+    output = base/"assets"
+    for wrong_tag, wrong_commit in ((tag+"-wrong",commit),(tag,"f"*40)):
+        try:
+            rc.assemble(base,output,wrong_tag,wrong_commit)
+        except ValueError:
+            assert not output.exists()
+        else:
+            raise AssertionError("Accepted mismatched candidate metadata")
+    rc.assemble(base,output,tag,commit)
+    sums = (output/"SHA256SUMS").read_bytes()
+    assert len(sums.splitlines()) == len(rc.TARGETS) and rc.signature(sums) == (output/"SHA256SUMS.sig").read_bytes()
+    for line in sums.decode().splitlines():
+        digest, filename = line.split()
+        assert hashlib.sha256((output/filename).read_bytes()).hexdigest() == digest
 print("PASS archive round trip, native manifest verification, tamper rejection and signing gates")

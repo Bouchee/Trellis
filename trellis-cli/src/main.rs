@@ -17,14 +17,14 @@ struct Cli {
 #[derive(Subcommand)]
 enum Action {
     /// Install from an extracted, signed release archive for the current user.
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     Install {
         /// Independently trusted Ed25519 public key (defaults to the official release key).
         #[arg(long)]
         key: Option<String>,
     },
     /// Remove the current user's installation from a separate extracted archive.
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     Uninstall,
     /// Check an offline signed update or rollback copy. Pass --yes to install.
     Upgrade {
@@ -401,7 +401,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         Cli::parse()
     };
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     match &cli.command {
         Action::Install { key } => {
             return trellis_core::upgrade::installer::install(key.as_deref())
@@ -557,7 +557,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("{}", Bundle::load()?.migration_check(root)?);
             return Ok(());
         }
-        #[cfg(any(windows, target_os = "macos"))]
+        #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
         Action::Install { .. } | Action::Uninstall => unreachable!(),
         Action::Upgrade { .. }
         | Action::Version { .. }

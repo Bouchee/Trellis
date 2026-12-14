@@ -69,7 +69,6 @@ jobs:
       - run: python trellis-cli/tests/project.py ${{ env.NATIVE }}
       - run: python trellis-cli/tests/versions.py ${{ env.NATIVE }}
       - name: Verify offline signed update and rollback
-        if: runner.os != 'Linux'
         env:
           RUSTUP_TOOLCHAIN: stable
         run: python trellis-cli/tests/upgrade.py ${{ env.NATIVE }}
