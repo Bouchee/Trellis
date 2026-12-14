@@ -33,6 +33,21 @@ fn bounded(path: &Path, cap: usize) -> Result<String> {
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
+fn collect_indexes(dir: &Path, prefix: &str, depth: usize, out: &mut Vec<String>) {
+    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if kind.is_file() && name == "index.md" {
+            out.push(format!("{prefix}index.md"));
+        } else if kind.is_dir() && depth > 0 {
+            collect_indexes(&entry.path(), &format!("{prefix}{name}/"), depth - 1, out);
+        }
+    }
+}
+
 impl Store<'_> {
     fn breadcrumb(&self, platform: &str, state: &Value) -> Result<String> {
         let task = &state["current_task"];
@@ -77,33 +92,75 @@ impl Store<'_> {
         ))
     }
 
-    fn session_overview(&self, platform: &str, state: &Value) -> Result<String> {
-        // Codex and Droid receive the workflow rules separately on UserPromptSubmit.
-        if matches!(platform, "codex" | "droid") {
-            let task = &state["current_task"];
-            let current = if state.get("error").is_some() {
-                "Task resolution failed. Run trellis task current --source.".into()
-            } else if let Some(dir) = task["dir"].as_str() {
-                format!(
-                    "{} ({}) at {dir}",
-                    string(&task["title"]),
-                    string(&task["status"])
-                )
+    fn session_overview(&self, platform: &str, state: &Value) -> String {
+        let task = &state["current_task"];
+        let current = if state.get("error").is_some() {
+            "Task resolution failed. Run trellis task current --source.".into()
+        } else if let Some(dir) = task["dir"].as_str() {
+            format!(
+                "{} ({}) at {dir}",
+                string(&task["title"]),
+                string(&task["status"])
+            )
+        } else {
+            "No active task".into()
+        };
+        let developer = crate::developer(self.root);
+        let developer = developer.as_deref().unwrap_or("(unset)");
+        let mut body =
+            format!("<trellis-context>\nDeveloper: {developer}\nCurrent task: {current}\n");
+        if platform == "claude" {
+            body.push_str(
+                "For details run trellis context or trellis context --mode phase --step <step>.",
+            );
+        } else {
+            if let Ok(info) = self.snapshot("default") {
+                let git = &info["git"];
+                if git["isRepo"] == true {
+                    body.push_str(&format!(
+                        "Git: {} ({} pending changes)\n",
+                        string(&git["branch"]),
+                        git["uncommittedChanges"]
+                    ));
+                } else {
+                    body.push_str("Git: no root repository detected\n");
+                }
+                if let Some(tasks) = info["tasks"]["active"].as_array() {
+                    body.push_str(&format!(
+                        "Active tasks: {} (trellis task list)\n",
+                        tasks.len()
+                    ));
+                }
+                let journal = &info["journal"];
+                let file = string(&journal["file"]);
+                if !file.is_empty() {
+                    body.push_str(&format!("Journal: {file} ({} lines)\n", journal["lines"]));
+                }
             } else {
-                "No active task".into()
-            };
-            return Ok(format!(
-                "<trellis-context>\nDeveloper: {}\nCurrent task: {current}\nFor details run trellis context or trellis context --mode phase --step <step>.\n</trellis-context>",
-                crate::developer(self.root).as_deref().unwrap_or("(unset)")
-            ));
+                body.push_str("Workspace summary unavailable. Run trellis context for details.\n");
+            }
+            let mut indexes = Vec::new();
+            collect_indexes(&self.root.join(".trellis/spec"), "", 2, &mut indexes);
+            indexes.sort();
+            body.push_str("Before editing, read relevant indexes under .trellis/spec/: ");
+            if indexes.is_empty() {
+                body.push_str("check the directory for available guidance");
+            } else {
+                body.push_str(&indexes[..indexes.len().min(12)].join(", "));
+                if indexes.len() > 12 {
+                    body.push_str(" (more in .trellis/spec/)");
+                }
+            }
+            body.push_str(&format!(r#"
+On resume, read the current task documents and latest journal entry as needed.
+Before each step run trellis context --mode phase --step <step> --platform {platform}.
+Plan: 1.0 create with consent, 1.1 requirements, 1.2 research if needed, 1.3 context, 1.4 review and activate, 1.5 completion criteria.
+Execute: 2.1 implement only when in_progress, 2.2 check, 2.3 rollback if needed.
+Finish: 3.2 retrospective if needed, 3.3 update specs, 3.4 commit, 3.5 wrap up.
+Use trellis context for full workspace details and .trellis/workflow.md for the complete workflow."#));
         }
-        let info = self.snapshot("default")?;
-        let summary = self.render_context("default", &info)?;
-        let phase = self.phase(None, Some(platform)).unwrap_or_default();
-        Ok(format!(
-            "<trellis-context>\n{summary}\n{phase}\n{}\n</trellis-context>",
-            self.breadcrumb(platform, state)?
-        ))
+        body.push_str("\n</trellis-context>");
+        body
     }
 
     fn agent_context(&self, dir: &str, role: &str) -> Result<String> {
@@ -198,9 +255,11 @@ impl Store<'_> {
         &self,
         event: &str,
         platform: &str,
-        mode: Option<&str>,
         input: &Value,
     ) -> Result<Option<String>> {
+        if !crate::project::PLATFORMS.contains(&platform) {
+            return Err("Unsupported Trellis platform".into());
+        }
         if event == "inject-shell-session-context" {
             return self.shell_ticket(input);
         }
@@ -222,21 +281,21 @@ impl Store<'_> {
                 format!("{label}  {model}{usage}")
             }
             "session-start" => {
-                let body = self.session_overview(platform, &state)?;
-                if platform == "kiro" {
-                    body
+                let body = self.session_overview(platform, &state);
+                let mut response = envelope("SessionStart", &body);
+                if platform == "codex" {
+                    response["systemMessage"] = json!(format!(
+                        "Trellis context injected ({} chars)",
+                        body.chars().count()
+                    ))
+                } else if platform == "pi" {
+                    // Resolve the workflow and task from the same device-local session.
+                    response["workflowState"] = json!(self.breadcrumb(platform, &state)?);
+                    response["taskDir"] = json!(dir.filter(|_| state.get("error").is_none()));
                 } else {
-                    let mut response = envelope("SessionStart", &body);
-                    if platform == "codex" {
-                        response["systemMessage"] = json!(format!(
-                            "Trellis context injected ({} chars)",
-                            body.chars().count()
-                        ))
-                    } else if platform != "zcode" {
-                        response["additional_context"] = json!(body)
-                    }
-                    response.to_string()
+                    response["additional_context"] = json!(body)
                 }
+                response.to_string()
             }
             "inject-workflow-state" => {
                 let keyword = self.config["prompt_injection"]["skip_keyword"]
@@ -246,19 +305,7 @@ impl Store<'_> {
                     return Ok(None);
                 }
                 let body = self.breadcrumb(platform, &state)?;
-                if platform == "kiro" {
-                    body
-                } else {
-                    envelope(
-                        if platform == "gemini" {
-                            "BeforeAgent"
-                        } else {
-                            "UserPromptSubmit"
-                        },
-                        &body,
-                    )
-                    .to_string()
-                }
+                envelope("UserPromptSubmit", &body).to_string()
             }
             "inject-subagent-context" => {
                 let tool = input
@@ -296,28 +343,11 @@ impl Store<'_> {
                     let mut updated = tool.clone();
                     updated["prompt"] = json!(format!("{body}\n\n{prompt}"));
                     let mut result = json!({"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","updatedInput":updated}});
-                    if platform != "zcode" {
-                        result["updated_input"] = updated.clone();
-                        result["updatedInput"] = updated;
-                        result["permission"] = json!("allow");
-                    }
+                    result["updated_input"] = updated.clone();
+                    result["updatedInput"] = updated;
+                    result["permission"] = json!("allow");
                     result.to_string()
                 }
-            }
-            "write-trellis-context" => {
-                let body = match mode {
-                    Some("user") => self.breadcrumb(platform, &state)?,
-                    Some("subagent") if dir.is_some() => {
-                        self.agent_context(dir.unwrap_or_default(), "implement")?
-                    }
-                    _ => self.session_overview(platform, &state)?,
-                };
-                let file = checked(self.root, ".snow/log/trellis-context.txt")?;
-                if mode != Some("user") || !file.exists() {
-                    fs::create_dir_all(file.parent().ok_or("Missing log dir")?)?;
-                    write(&file, body.as_bytes())?;
-                }
-                json!({"additionalContext":body,"display":"Trellis context injected"}).to_string()
             }
             _ => return Err("Unknown hook event".into()),
         };

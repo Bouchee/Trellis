@@ -132,6 +132,17 @@ fn compile(root: &Path) -> Result<[(String, Vec<u8>); 2]> {
         .ok_or("Expected template object")?
         .remove("portable")
         .ok_or("Missing portable templates")?;
+    for registry in [
+        &portable["platforms"],
+        &update["platforms"],
+        &update["dirs"],
+    ] {
+        let map = registry.as_object().ok_or("Missing platform registry")?;
+        let hosts = trellis_core::project::PLATFORMS;
+        if map.len() != hosts.len() || hosts.iter().any(|name| !map.contains_key(*name)) {
+            return Err("Platform registry differs from supported hosts".into());
+        }
+    }
     for groups in portable
         .as_object_mut()
         .ok_or("Invalid portable groups")?

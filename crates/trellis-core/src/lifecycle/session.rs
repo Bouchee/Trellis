@@ -35,24 +35,11 @@ fn identity() -> Option<String> {
         return Some(key(&id));
     }
     for (name, var) in [
-        ("dsh", "DSH_SESSION_ID"),
         ("claude", "CLAUDE_CODE_SESSION_ID"),
         ("codex", "CODEX_THREAD_ID"),
-        ("gemini", "GEMINI_SESSION_ID"),
-        ("qoder", "QODER_SESSION_ID"),
-        ("kiro", "KIRO_SESSION_ID"),
-        ("copilot", "COPILOT_SESSION_ID"),
-        ("copilot", "COPILOT_SESSIONID"),
         ("claude", "CLAUDE_SESSION_ID"),
-        ("snow", "SNOW_SESSION_ID"),
-        ("cursor", "CURSOR_CONVERSATION_ID"),
-        ("cursor", "CURSOR_CONVERSATIONID"),
-        ("cursor", "CURSOR_TRANSCRIPT_PATH"),
-        ("gemini", "GEMINI_TRANSCRIPT_PATH"),
         ("droid", "FACTORY_TRANSCRIPT_PATH"),
         ("droid", "DROID_TRANSCRIPT_PATH"),
-        ("qoder", "QODER_TRANSCRIPT_PATH"),
-        ("codebuddy", "CODEBUDDY_TRANSCRIPT_PATH"),
     ] {
         if let Some(value) = env(var) {
             return Some(if var.ends_with("_PATH") {
@@ -73,57 +60,53 @@ impl Store<'_> {
         }
         let mut candidates = std::collections::BTreeSet::new();
         let now = chrono::Utc::now().timestamp_millis() as f64 / 1000.;
-        for dir in ["shell-tickets", "cursor-shell"] {
-            let folder = self.runtime.join(dir);
-            if folder.is_symlink() {
+        let folder = self.runtime.join("shell-tickets");
+        if folder.is_symlink() {
+            return None;
+        }
+        let entries = fs::read_dir(folder).ok()?;
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().is_none_or(|v| v != "json") {
                 continue;
             }
-            let Ok(entries) = fs::read_dir(folder) else {
+            let Ok(ticket) = object(&path) else { continue };
+            if ticket["expires_at_epoch"].as_f64().is_some_and(|n| n < now)
+                || ticket["created_at_epoch"]
+                    .as_f64()
+                    .is_some_and(|n| now - n > 30.)
+            {
+                let _ = fs::remove_file(&path);
+                continue;
+            }
+            if let Some(cwd) = ticket["cwd"].as_str().filter(|s| !s.is_empty()) {
+                let Ok(cwd) = Path::new(cwd).canonicalize() else {
+                    continue;
+                };
+                if !cwd.starts_with(self.root.canonicalize().ok()?) {
+                    continue;
+                }
+            }
+            let Some(id) = ticket["context_key"]
+                .as_str()
+                .filter(|id| component(id).is_ok())
+            else {
                 continue;
             };
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if path.extension().is_none_or(|v| v != "json") {
-                    continue;
-                }
-                let Ok(ticket) = object(&path) else { continue };
-                if ticket["expires_at_epoch"].as_f64().is_some_and(|n| n < now)
-                    || ticket["created_at_epoch"]
-                        .as_f64()
-                        .is_some_and(|n| now - n > 30.)
-                {
-                    let _ = fs::remove_file(&path);
-                    continue;
-                }
-                if let Some(cwd) = ticket["cwd"].as_str().filter(|s| !s.is_empty()) {
-                    let Ok(cwd) = Path::new(cwd).canonicalize() else {
-                        continue;
-                    };
-                    if !cwd.starts_with(self.root.canonicalize().ok()?) {
-                        continue;
-                    }
-                }
-                let Some(id) = ticket["context_key"]
-                    .as_str()
-                    .filter(|id| component(id).is_ok())
-                else {
-                    continue;
-                };
-                let Some(commands) = ticket["subcommands"].as_array() else {
-                    continue;
-                };
-                if commands.iter().any(|c| {
-                    c["name"] == command
-                        && task.is_none_or(|name| {
-                            c["task_ref"]
-                                .as_str()
-                                .and_then(|r| self.resolve(r).ok())
-                                .as_deref()
-                                == Some(name)
-                        })
-                }) {
-                    candidates.insert(id.to_owned());
-                }
+            let Some(commands) = ticket["subcommands"].as_array() else {
+                continue;
+            };
+            if commands.iter().any(|c| {
+                c["name"] == command
+                    && task.is_none_or(|name| {
+                        c["task_ref"]
+                            .as_str()
+                            .and_then(|r| self.resolve(r).ok())
+                            .as_deref()
+                            == Some(name)
+                    })
+            }) {
+                candidates.insert(id.to_owned());
             }
         }
         if candidates.len() == 1 {
@@ -153,11 +136,10 @@ impl Store<'_> {
             json!({})
         };
         let platform = id.split('_').next().unwrap_or_default();
-        data["platform"] = json!(match platform {
-            "claude" | "codex" | "cursor" | "gemini" | "kiro" | "copilot" | "droid" | "qoder"
-            | "dsh" | "snow" | "codebuddy" | "opencode" | "pi" | "trae" | "grok" | "kimi"
-            | "zcode" => platform,
-            _ => "session",
+        data["platform"] = json!(if crate::project::PLATFORMS.contains(&platform) {
+            platform
+        } else {
+            "session"
         });
         data["last_seen_at"] =
             json!(chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true));

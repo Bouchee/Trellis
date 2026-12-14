@@ -29,7 +29,7 @@ with tempfile.TemporaryDirectory() as tmp:
     root.mkdir()
     legacy = [Path(sys.argv[2]).resolve()]
     run(*legacy,"init","--yes","--user","alice",
-        "--codex","--cursor","--claude","--with-statusline")
+        "--codex","--droid","--claude","--with-statusline")
     # Only the fixture generator may use legacy tools. The native CLI gets an empty PATH.
     isolated = Path(tmp) / "empty-bin"
     isolated.mkdir()

@@ -62,25 +62,9 @@ impl Store<'_> {
     }
 
     fn manifests(&self) -> bool {
-        [
-            ".claude",
-            ".cursor",
-            ".kiro",
-            ".gemini",
-            ".opencode",
-            ".qoder",
-            ".codebuddy",
-            ".factory",
-            ".github/copilot",
-            ".pi",
-            ".trae",
-            ".omp",
-            ".zcode",
-            ".grok",
-            ".kimi-code",
-        ]
-        .iter()
-        .any(|p| self.root.join(p).is_dir())
+        [".claude", ".factory", ".pi"]
+            .iter()
+            .any(|p| self.root.join(p).is_dir())
             || self.codex_uses_manifests()
     }
 

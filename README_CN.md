@@ -19,7 +19,7 @@ Trellis 把 AI 编程任务的上下文保存在项目仓库里。换个会话�
 
 ## 初始化新项目
 
-如果项目中已有 `.trellis/`，请直接阅读[已有项目](#已有项目)。新项目可在根目录运行以下命令，将 `alice` 换成你的开发者名称。这里以 Codex 为例，其他工具的选项可通过 `trellis init --help` 查看。
+如果项目中已有 `.trellis/`，请直接阅读[已有项目](#已有项目)。新项目可在根目录运行以下命令，将 `alice` 换成你的开发者名称。这里以 Codex 为例。仅支持 Codex（`--codex`，默认）、Claude Code（`--claude`）、Factory Droid（`--droid`）和 Pi（`--pi`）。可组合多个参数。
 
 ```sh
 trellis init --codex --yes --user alice

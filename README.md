@@ -21,7 +21,7 @@ To build from source, run `cargo build --locked --release` at the repository roo
 
 ## Start a new project
 
-If the project already contains `.trellis/`, skip to [existing projects](#existing-projects). Otherwise, run these commands at the project root. Replace `alice` with your developer name. This example uses Codex. Run `trellis init --help` for other hosts.
+If the project already contains `.trellis/`, skip to [existing projects](#existing-projects). Otherwise, run these commands at the project root. Replace `alice` with your developer name. This example uses Codex. Supported hosts are Codex (`--codex`, default), Claude Code (`--claude`), Factory Droid (`--droid`), and Pi (`--pi`). Combine flags to enable multiple hosts.
 
 ```sh
 trellis init --codex --yes --user alice

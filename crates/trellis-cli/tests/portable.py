@@ -14,7 +14,7 @@ exe = Path(sys.argv[1]).resolve()
 bundle = json.loads(gzip.decompress((Path(__file__).resolve().parents[2] /
                     "trellis-core/assets/templates.json.gz").read_bytes()))
 tools = list(bundle["portable"]["platforms"])
-assert len(tools) >= 22
+assert set(tools) == {"claude", "codex", "droid", "pi"}
 env = {k: v for k, v in os.environ.items() if not k.startswith(("TRELLIS_", "GIT_"))}
 env.update(TRELLIS_CONTEXT_ID="codex_test", GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
 
@@ -74,9 +74,19 @@ with tempfile.TemporaryDirectory() as tmp:
     assert not any(shutil.which(x) for x in ["python", "python3", "node", "npm", "cargo", "rustc"])
     root = base / "共享 project"
     root.mkdir()
-    run("init", "--yes", "--user", "alice", "--codex", "--cursor", "--claude", "--with-statusline")
+    for flags in [("init", "--cursor", "--yes"), ("init", "--windsurf", "--yes"),
+                  ("hook", "inject-workflow-state", "--platform", "gemini"),
+                  ("context", "--mode", "phase", "--platform", "kiro")]:
+        result = subprocess.run([local, *flags], cwd=root, env=env, capture_output=True)
+        assert result.returncode == 2 and not tree(), flags
+    run("init", "--yes", "--user", "alice", "--codex", "--droid", "--pi", "--claude", "--with-statusline")
     initial = inspect_project()
     assert b"trellis context" in initial[".agents/skills/trellis-start/SKILL.md"]
+    claude = json.loads(initial[".claude/settings.json"])["hooks"]
+    for event in ("startup", "resume", "clear", "compact"):
+        matches = [h for h in claude["SessionStart"] if re.fullmatch(h["matcher"], event)]
+        assert len(matches) == 1 and matches[0]["hooks"][0]["command"] == "trellis hook session-start --platform claude"
+    assert "trellis hook inject-workflow-state --platform claude" in set(commands(claude["UserPromptSubmit"]))
     assert "alice" == run("developer", "get")
     assert not (root/".trellis/.developer").exists()
     assert "__pycache__" not in (root/".trellis/.gitignore").read_text()
@@ -88,29 +98,40 @@ with tempfile.TemporaryDirectory() as tmp:
         run("task", "add-context", ref, kind, ".trellis/workflow.md", "test")
     run("task", "validate", ref)
 
-    def compact_session(platform):
+    def compact_session(platform, expected_dir=None):
         start = json.loads(run("hook", "session-start", "--platform", platform, payload="{}"))
         body = start["hookSpecificOutput"]["additionalContext"]
         assert "Phase Index" not in body and "<workflow-state>" not in body
         assert start.get("additional_context", body) == body
+        if platform == "claude":
+            assert "Active tasks:" not in body and len(body) < 500
+        else:
+            assert "Git:" in body and "Active tasks:" in body and "Journal:" in body
+            assert "guides/index.md" in body and len(body) < 2000
+            assert f"trellis context --mode phase --step <step> --platform {platform}" in body
+            assert all(step in body for step in ("1.1", "2.1", "2.2", "3.3"))
+        if platform == "pi":
+            assert start["taskDir"] == expected_dir
+            assert "<workflow-state>" in start["workflowState"]
+            assert (expected_dir or "Status: no_task") in start["workflowState"]
         return body
 
-    for host in ("codex", "droid"):
+    compact_hosts = ("codex", "droid", "claude", "pi")
+    for host in compact_hosts:
         idle = compact_session(host)
-        assert "No active task" in idle and "Native task" not in idle and len(idle) < 500
+        assert "No active task" in idle and "Native task" not in idle
     run("task", "start", ref)
     assert run("task", "current") == ref
-    for host in ("codex", "droid"):
-        active = compact_session(host)
+    for host in compact_hosts:
+        active = compact_session(host, ref)
         assert "Native task" in active and ref in active
         assert "<workflow-state>" in run("hook", "inject-workflow-state", "--platform", host, payload="{}")
-    hook = ["hook", "inject-workflow-state", "--platform", "gemini"]
-    assert "BeforeAgent" in run(*hook, payload="{}")
+    hook = ["hook", "inject-workflow-state", "--platform", "claude"]
+    assert "UserPromptSubmit" in run(*hook, payload="{}")
     assert not run(*hook, payload="bad")
     assert not run(*hook, payload='{"prompt":"No-Trellis"}')
     assert run(*hook, payload='{"prompt":"no-trellis-other"}')
     assert not run(*hook, payload="{}", disabled=True)
-    assert "in_progress" in run("hook", "inject-workflow-state", "--platform", "kiro")
     agent = json.loads(run("hook", "inject-subagent-context", "--platform", "codex",
                            payload='{"agent_type":"trellis-implement"}'))
     body = agent["hookSpecificOutput"]["additionalContext"]
@@ -169,10 +190,14 @@ with tempfile.TemporaryDirectory() as tmp:
         root.mkdir()
         run("init", "--yes", "--user", "alice", "--" + tool)
         files = inspect_project()
+        if tool in ("droid", "pi"):
+            assert ".agents/skills/trellis-finish-work/SKILL.md" in files
+            assert ".factory/commands/trellis/finish-work.md" not in files
+            assert ".pi/prompts/trellis-finish-work.md" not in files
         for key, body in sorted(files.items()):
             if not key.startswith((".trellis/workspace/", ".trellis/tasks/", ".trellis/.developer")):
                 digests[tool + "/" + key] = hashlib.sha256(body).hexdigest()
-            if key.endswith((".json", ".kiro.hook")):
+            if key.endswith(".json"):
                 all_commands.update(commands(json.loads(body)))
     for command in sorted(all_commands):
         argv = command.split()[1:]
@@ -180,9 +205,9 @@ with tempfile.TemporaryDirectory() as tmp:
         output = run(*argv, payload=json.dumps({"session_id":"test","agent_type":"trellis-research",
                      "command":"trellis task current","tool_input":{"subagent_type":"trellis-research","prompt":"Project"}}))
         assert output, command
-        if "--platform kiro" not in command and "statusline" not in command:
+        if "statusline" not in command:
             json.loads(output)
-    assert len(all_commands) >= 30, sorted(all_commands)
+    assert len(all_commands) == 10, sorted(all_commands)
     print("PASS", len(tools), "platforms,", len(all_commands), "hook commands", flush=True)
     if len(sys.argv) > 2:
         Path(sys.argv[2]).write_bytes(json.dumps(digests, sort_keys=True, indent=2).encode())

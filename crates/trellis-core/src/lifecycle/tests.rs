@@ -416,8 +416,8 @@ fn ac6_resolve_suffix_expired_tickets_platforms_and_worktree_developer() -> Resu
     assert!(!expired.exists(), "expired ticket should be cleaned up");
     fs::remove_file(fresh)?;
 
-    // New platform names are preserved verbatim in session JSON.
-    for platform in ["pi", "trae", "grok", "kimi", "zcode"] {
+    // Supported platform names are preserved verbatim in session JSON.
+    for platform in crate::project::PLATFORMS {
         let key = format!("{platform}_sess1");
         let mut changes = Changes::default();
         store.activate_for(&key, ".trellis/tasks/2026-12-13-demo", &mut changes)?;

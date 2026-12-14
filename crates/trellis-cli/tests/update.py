@@ -58,7 +58,7 @@ with tempfile.TemporaryDirectory() as tmp:
     root.mkdir()
     run(root, "git", "init", "-q")
     assert "not initialized" in preview(root, compare=True)
-    run(root, binary, "init", "--codex", "--cursor", "--yes", "--user", "alice")
+    run(root, binary, "init", "--codex", "--pi", "--yes", "--user", "alice")
     state = snapshot(root)
     assert "--dry-run" in run(root, binary, "update", ok=False)
     assert snapshot(root) == state

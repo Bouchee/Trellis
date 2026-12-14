@@ -25,7 +25,7 @@ with tempfile.TemporaryDirectory() as tmp:
     for i, (first, second) in enumerate([(reference, native), (native, reference)]):
         root = Path(tmp) / f"case {i}"
         root.mkdir()
-        run(first, "init", "--yes", "--codex", "--cursor", "--user", "alice")
+        run(first, "init", "--yes", "--codex", "--droid", "--user", "alice")
         base = root / ".trellis"
         target = base / "workflow.md"
         receipt = base / ".template-hashes.json"
@@ -35,7 +35,7 @@ with tempfile.TemporaryDirectory() as tmp:
             project = root
             root = Path(tmp) / f"recipient {i}"
             root.mkdir()
-            run(second, "init", "--yes", "--codex", "--cursor", "--user", "alice")
+            run(second, "init", "--yes", "--codex", "--droid", "--user", "alice")
             original = (root / ".trellis/workflow.md").read_bytes()
             root = project
         identity = (base / ".developer").read_bytes()

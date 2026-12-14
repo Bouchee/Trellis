@@ -99,26 +99,19 @@ pub(super) fn render(path: &str, current: &str, mut target: String) -> (String, 
             }
         }
     }
-    let copilot = path == ".github/copilot-instructions.md";
-    if path == "AGENTS.md" || copilot {
-        let tag = if copilot {
-            "TRELLIS:COPILOT-GUIDANCE"
-        } else {
-            "TRELLIS"
-        };
-        let start = format!("<!-- {tag}:START -->");
-        let end = format!("<!-- {tag}:END -->");
-        if let Some((before, rest)) = current.split_once(&start) {
-            if let Some((body, after)) = rest.split_once(&end) {
-                let legacy = !copilot
-                    && hash(&format!("{start}{body}{end}"))
-                        == "c1f511b1cfc1902f2147da159f09cc51f380b0c9e341cdb3ac5dea5233f3e307";
+    if path == "AGENTS.md" {
+        let start = "<!-- TRELLIS:START -->";
+        let end = "<!-- TRELLIS:END -->";
+        if let Some((before, rest)) = current.split_once(start) {
+            if let Some((body, after)) = rest.split_once(end) {
+                let legacy = hash(&format!("{start}{body}{end}"))
+                    == "c1f511b1cfc1902f2147da159f09cc51f380b0c9e341cdb3ac5dea5233f3e307";
                 return (format!("{before}{}{after}", target.trim()), legacy);
             }
         }
         return (
             format!("{}\n\n{}\n", current.trim_end(), target.trim()),
-            copilot,
+            false,
         );
     }
     if path.starts_with(".codex/agents/trellis-") && path.ends_with(".toml") {
@@ -263,23 +256,14 @@ impl Bundle {
             return Err("Incomplete update bundle".into());
         }
         let entries = hashes.as_object().ok_or("Invalid hashes")?;
-        let windsurf = checked(root, ".windsurf/workflows")?;
-        let legacy = entries
-            .keys()
-            .any(|k| k.starts_with(".windsurf/workflows/trellis-"))
-            || (windsurf.is_dir()
-                && fs::read_dir(windsurf)?
-                    .flatten()
-                    .any(|e| e.file_name().to_string_lossy().starts_with("trellis-")));
         for name in self.platforms()? {
             let dir = assets["dirs"][name]
                 .as_str()
                 .ok_or("Missing platform directory")?;
             let paths = host[name].as_object().ok_or("Missing update templates")?;
-            if (legacy && name == "devin")
-                || paths
-                    .keys()
-                    .any(|k| under(k, dir) && entries.contains_key(k))
+            if paths
+                .keys()
+                .any(|k| under(k, dir) && entries.contains_key(k))
             {
                 files.extend(self.expand(&host[name])?);
             }
