@@ -23,6 +23,7 @@ def state():
 
 
 with tempfile.TemporaryDirectory() as tmp:
+    os.environ["TRELLIS_STATE_HOME"] = str(Path(tmp) / "device-state")
     root = Path(tmp) / "项目 test"
     root.mkdir()
     run("init", "--yes", "--codex", "--user", "alice")
@@ -30,6 +31,9 @@ with tempfile.TemporaryDirectory() as tmp:
     workflow = base / "workflow.md"
     version = base / ".version"
     current = version.read_bytes()
+    version.write_bytes(b"0.2.0")
+    run("update","--yes","--no-backup")
+    assert version.read_bytes()==current and not list(base.glob(".backup-*"))
     template = workflow.read_bytes()
     old = b"local edits\n"
     workflow.write_bytes(old)
@@ -43,7 +47,7 @@ with tempfile.TemporaryDirectory() as tmp:
     copy.write_bytes(b"existing")
     run("update", "--create-new", ok=False)
     assert copy.read_bytes() == b"existing"
-    version.write_bytes(b"0.6.16")
+    version.write_bytes(b"0.2.0")
     lock = base / ".update.lock"
     lock.touch()
     before = state()
@@ -64,29 +68,38 @@ with tempfile.TemporaryDirectory() as tmp:
     before = state()
     run("update", "--yes")
     assert state() == before
-    version.write_bytes(b"0.4.0")
-    src = root / ".factory/droids/check.md"
-    src.parent.mkdir(parents=True)
-    src.write_bytes(old)
-    dest = src.with_name("trellis-check.md")
-    dest.write_bytes(b"custom")
-    before = state()
-    run("update", "--force", "--migrate", ok=False)
-    assert state() == before
-    dest.unlink()
-    run("update", "--force", ok=False)
-    run("update", "--force", "--migrate")
-    assert dest.read_bytes() == old and not src.exists() and version.read_bytes() == current
-    before = state()
-    run("update", "--yes", "--migrate")
-    assert state() == before
-    receipt = base / ".template-hashes.json"
-    version.write_bytes(b"0.1.0")
-    folder = base / "structure"
-    folder.mkdir()
-    (folder / "custom").write_bytes(old)
-    # A protected target that already contains user data must not be replaced.
-    run("update", "--migrate", "--force", ok=False)
-    assert (folder / "custom").read_bytes() == old
-    assert json.loads(receipt.read_bytes())["__version"] == 2
+    if (base / ".workflow-version").exists():
+        # Rust releases must never re-run historical Node migration manifests.
+        version.write_bytes(b"0.1.0")
+        folder=base/"structure"
+        folder.mkdir()
+        (folder/"custom").write_bytes(old)
+        run("update","--yes")
+        assert (folder/"custom").read_bytes()==old and version.read_bytes()==current
+    else:
+        version.write_bytes(b"0.4.0")
+        src = root / ".factory/droids/check.md"
+        src.parent.mkdir(parents=True)
+        src.write_bytes(old)
+        dest = src.with_name("trellis-check.md")
+        dest.write_bytes(b"custom")
+        before = state()
+        run("update", "--force", "--migrate", ok=False)
+        assert state() == before
+        dest.unlink()
+        run("update", "--force", ok=False)
+        run("update", "--force", "--migrate")
+        assert dest.read_bytes() == old and not src.exists() and version.read_bytes() == current
+        before = state()
+        run("update", "--yes", "--migrate")
+        assert state() == before
+        receipt = base / ".template-hashes.json"
+        version.write_bytes(b"0.1.0")
+        folder = base / "structure"
+        folder.mkdir()
+        (folder / "custom").write_bytes(old)
+        # A protected target that already contains user data must not be replaced.
+        run("update", "--migrate", "--force", ok=False)
+        assert (folder / "custom").read_bytes() == old
+        assert json.loads(receipt.read_bytes())["__version"] == 2
 print("PASS update backups, idempotence, collisions, lock and read-only guards")

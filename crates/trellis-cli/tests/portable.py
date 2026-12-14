@@ -62,6 +62,7 @@ def inspect_project():
 
 
 with tempfile.TemporaryDirectory() as tmp:
+    env["TRELLIS_STATE_HOME"] = str(Path(tmp) / "device-state")
     base = Path(tmp)
     bindir = base / "bin"
     bindir.mkdir()
@@ -77,6 +78,10 @@ with tempfile.TemporaryDirectory() as tmp:
     initial = inspect_project()
     assert b"trellis context" in initial[".agents/skills/trellis-start/SKILL.md"]
     assert "alice" == run("developer", "get")
+    assert not (root/".trellis/.developer").exists()
+    assert "__pycache__" not in (root/".trellis/.gitignore").read_text()
+    device = Path(run("local-state"))
+    assert device.parent == base/"device-state"
     assert "Phase Index" in run("context", "--mode", "phase", "--platform", "codex")
     ref = run("task", "create", "Native task", "-d", "Portable project", "--no-start")
     for kind in ["implement", "check"]:
@@ -106,6 +111,9 @@ with tempfile.TemporaryDirectory() as tmp:
     assert json.loads(run("channel", "messages", "设备", context="codex_second")) == post
     assert "Native task" in run("context", "--mode", "default")
     assert "trellis channel spawn" not in (root / ".agents/skills/trellis-channel/SKILL.md").read_text("utf8")
+    assert not (root/".trellis/.runtime").exists()
+    assert (device/".runtime/sessions").is_dir()
+    assert (device/".runtime/channels").is_dir()
     original = root
     # Replicate only shared project data. Device-local identity and sessions stay local.
     other = base / "other"

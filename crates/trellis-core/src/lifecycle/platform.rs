@@ -162,7 +162,7 @@ impl Store<'_> {
         let id = std::env::var("TRELLIS_CONTEXT_ID").unwrap_or_default();
         if !cmds.is_empty() && !id.is_empty() {
             component(&id)?;
-            let dir = checked(self.root, ".trellis/.runtime/shell-tickets")?;
+            let dir = checked(&self.runtime, "shell-tickets")?;
             fs::create_dir_all(&dir)?;
             let now = chrono::Utc::now().timestamp_millis() as f64 / 1000.;
             let ticket = json!({"context_key":id,"cwd":self.root,"subcommands":cmds,"created_at_epoch":now,"expires_at_epoch":now+30.});

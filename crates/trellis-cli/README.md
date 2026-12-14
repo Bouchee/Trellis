@@ -11,18 +11,24 @@ The installers use ~/.local/bin on macOS and %LOCALAPPDATA%\Trellis\bin on Windo
 
 ## New workspaces
 
-Run `trellis init --codex --yes --user alice` in a new directory. Run `trellis context --mode default` and `trellis update --dry-run` to inspect it. Use `trellis update --yes` to apply non-conflicting changes. Back up edited files before choosing a conflict policy. Legacy Python workspaces require a separate migration. Keep the old launcher available for those projects.
+Run `trellis init --codex --yes --user alice` in a new directory. Run `trellis context --mode default` and `trellis update --dry-run` to inspect it. Use `trellis update --yes` to apply non-conflicting changes. Add `--no-backup` to omit a persistent backup for ordinary updates. Migrations still require recovery data. Back up edited files before choosing a conflict policy. Legacy Python workspaces require a separate migration. Keep the old launcher available for those projects.
 
-Install the CLI on each device. Exclude .trellis/.developer, .trellis/.runtime and .trellis/.current-task from sync. Initialize the local identity with `trellis developer init NAME` and bind an existing task with `trellis task bind TASK_PATH`. Share tasks, specs, workspace journals and managed configuration. Coordinate edits to the same file before syncing.
+Install the CLI on each device. New native projects keep identity, sessions, tickets and channels outside the checkout. Run `trellis local-state` to see the active directory. It is keyed by canonical checkout path under %LOCALAPPDATA%/Trellis/runtime, ~/Library/Application Support/Trellis/runtime or $XDG_STATE_HOME/trellis/runtime (default ~/.local/state/trellis/runtime). TRELLIS_STATE_HOME overrides the parent directory. Moving a checkout changes its key.
+
+Existing projects keep using their in-tree state until imported. Stop active clients and run `trellis local-state --import` on every device before removing shared identity and session files. The command copies .developer and session JSON only, refuses conflicting local files and leaves the originals untouched. Move any existing channel history separately before switching. Exclude legacy .trellis/.developer, .trellis/.runtime and .trellis/.current-task from sync after import. Initialize the local identity with `trellis developer init NAME` and bind an existing task with `trellis task bind TASK_PATH`. Share tasks, specs, workspace journals and managed configuration. Coordinate edits to the same file before syncing.
 
 Core commands and managed hooks run without Python or Node. Git operations require Git. Optional integrations use their own host or executable. Native channel post/messages exchanges local session messages. Native mem search reads project journals. Worker spawning, forum channels and private host transcript indexing remain outside this preview.
 
 ## Versions and releases
 
-Use `trellis --version` for the program and `trellis version --json` for all three versions including the installed workspace. Cargo.toml sets the program version for both crates. The native assets/versions.json in trellis-core defines the supported workspace format and template revision. Regenerate native.mjs outputs when those change.
+The Rust CLI roadmap targets 0.1.0 for native initialization and updates, 0.2.0 for distribution and rollback (6.3), 0.3.0 for workspace migration (6.4), 1.0.0-rc.1 for acceptance (6.5), and 1.0.0 for the production switchover. These milestones do not imply published releases.
+
+Use `trellis --version` for the program and `trellis version --json` for all three versions including the installed workspace. Cargo.toml sets the program version for both crates. The native assets/versions.json in trellis-core defines the supported format and pins the built-in workflow to its source commit and original SHA-256. The generated Rust adaptation has its own managed file hash. Regenerate native.mjs outputs when those change.
 
 - .trellis/.format-version is an integer schema marker. A missing marker is allowed for older projects. Unknown formats block writes even with --force. A native update can add the marker to a pre-marker native project.
-- .trellis/.version records the template revision and orders template migrations. A CLI-only patch does not change this file.
+- .trellis/.version records the CLI version that last initialized or updated the workspace. A CLI installation alone leaves existing projects untouched.
+- .trellis/.workflow-version records the workflow source and version, currently pstack-ste@1.3.1. Custom registry workflows use custom:ID.
+- The old 0.6.17 and 0.6.18 template counters can transition with a matching workspace receipt. Once migrated, use the new CLI for updates on every device. Old clients can misinterpret Rust versions as historical template releases and replay migrations.
 - Rust preview tags use rust-v followed by the exact Cargo version. Only macOS ARM64 and Windows AMD64 artifacts are built. The Rust branch has no npm publishing workflow. Check the default branch separately before publishing a GitHub Release.
 
 ## Upgrade and migration previews
@@ -45,6 +51,11 @@ trellis upgrade --rollback PREVIOUS_SHA256 --yes
 Keep the rollback digest printed on success. The old binary remains in the installation directory. On Windows, run an identical copy of the installed executable from a separate directory and supply --bin-dir pointing to the original installation. Close other instances first. Checks work offline. No automatic downloads or remote version polling.
 
 ### Legacy migration rehearsal
+
+Migration retires legacy update-check and idle markers directly under .trellis/.runtime only when both filename and contents match the old writer. Sessions, shell tickets and other runtime files remain untouched.
+
+Migration includes recognized CPython 3.12–3.14 caches for verified retiring scripts under .trellis/scripts, .codex/hooks and .factory/hooks. The preview lists directories eligible for removal, including .codex/skills. Only empty directories are removed. Unknown cache names, unsupported headers and custom files remain in place. Restore recreates removed directories and recovers retired files.
+
 
 Stop syncing the disposable copy, ensure each recipient's native CLI supports the same format, then run `trellis update --migrate --dry-run`. Review all changes including host hooks. Only an explicit `trellis update --migrate --yes` can retire legacy files. Modified or unconfirmed managed scripts block migration. Keep the printed backup name and manifest SHA-256 separately. Verify recovery with `trellis restore-migration .backup-NAME --sha256 DIGEST` and append --yes to restore. Changed live files or damaged backups stop restore. Keep .trellis/.backup-* private and outside synchronization. Old untracked custom scripts and optional status line scripts may remain.
 

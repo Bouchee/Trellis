@@ -19,10 +19,12 @@ use std::{
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const TASKS: &str = ".trellis/tasks";
+#[cfg(test)]
 const SESSIONS: &str = ".trellis/.runtime/sessions";
 
 pub struct Store<'a> {
     root: &'a Path,
+    runtime: PathBuf,
     config: Value,
 }
 
@@ -185,13 +187,18 @@ impl<'a> Store<'a> {
         } else {
             Value::Null
         };
-        let store = Self { root, config };
+        let state = crate::state::base(root)?;
+        let runtime = crate::project::checked(&state, ".runtime")?;
+        crate::project::checked(&runtime, "sessions")?;
+        let store = Self {
+            root,
+            config,
+            runtime,
+        };
         // Allow top-level `.trellis` or `.trellis/tasks` to be symlinks (#567/#414),
         // while keeping runtime session and archive directories unlinked.
-        for p in [".trellis/.runtime", SESSIONS, ".trellis/tasks/archive"] {
-            if root.join(p).is_symlink() {
-                return Err(format!("Refusing linked directory: {p}").into());
-            }
+        if root.join(".trellis/tasks/archive").is_symlink() {
+            return Err("Refusing linked directory: .trellis/tasks/archive".into());
         }
         Ok(store)
     }

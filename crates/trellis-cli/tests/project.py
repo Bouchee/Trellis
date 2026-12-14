@@ -72,6 +72,7 @@ def seed(root, kind):
 
 
 def scenario(base, kind, flags):
+    env["TRELLIS_STATE_HOME"] = str(base / "device-state")
     root = base / "Rust 中文"
     seed(root, kind)
     options = ["init", "--yes", "--user", "alice", *flags]
@@ -103,7 +104,12 @@ def scenario(base, kind, flags):
         instructions.write_text(custom, encoding="utf8")
         run(native, root, *options, "--force")
         assert instructions.read_text(encoding="utf8") == custom
-        (root / ".trellis/.developer").unlink()
+        state = Path(run(native, root, "local-state"))
+        if (root / ".trellis/.format-version").exists():
+            assert state.parent == base / "device-state"
+            assert not (root / ".trellis/.developer").exists()
+            assert not (root / ".trellis/.runtime").exists()
+        (state / ".developer").unlink()
         run(native, root, "init", "--codex", "--yes", "--user", "Bob Smith")
         assert (root / ".trellis/tasks/00-join-bob-smith/task.json").is_file()
         assert "Ready" in (root / ".trellis/workspace/alice/journal-1.md").read_text(encoding="utf8")

@@ -316,7 +316,7 @@ impl Store<'_> {
                 }
             }
         }
-        let sessions = checked(self.root, SESSIONS)?;
+        let sessions = checked(&self.runtime, "sessions")?;
         if sessions.is_dir() {
             for file in fs::read_dir(sessions)? {
                 let path = file?.path();

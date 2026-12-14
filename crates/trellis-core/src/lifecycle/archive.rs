@@ -36,7 +36,7 @@ impl Store<'_> {
     }
 
     fn clear_sessions(&self, source: &str, changes: &mut Changes) -> Result<()> {
-        let sessions = self.root.join(SESSIONS);
+        let sessions = self.runtime.join("sessions");
         if !sessions.try_exists()? {
             return Ok(());
         }

@@ -21,6 +21,7 @@ use unicode_normalization::UnicodeNormalization;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const RECEIPT: &str = ".trellis/.template-hashes.json";
+const WORKFLOW_VERSION: &str = ".trellis/.workflow-version";
 const VERSION: &str = ".trellis/.version";
 const BOOT: &str = ".trellis/tasks/00-bootstrap-guidelines";
 type Files = BTreeMap<String, (String, bool)>;
@@ -81,7 +82,14 @@ impl Bundle {
         let bytes = include_bytes!("../../assets/legacy-templates.json.gz");
         #[cfg(not(feature = "legacy-fixtures"))]
         let bytes = include_bytes!("../../assets/templates.json.gz");
-        Ok(Self(serde_json::from_reader(GzDecoder::new(&bytes[..]))?))
+        let mut bundle: Value = serde_json::from_reader(GzDecoder::new(&bytes[..]))?;
+        if !cfg!(feature = "legacy-fixtures") {
+            let id = bundle["portable"]["projects"]["fullstack"][VERSION][0]
+                .as_u64()
+                .ok_or("Missing CLI version slot")? as usize;
+            bundle["strings"][id] = json!(env!("CARGO_PKG_VERSION"));
+        }
+        Ok(Self(bundle))
     }
     fn host(&self) -> &Value {
         &self.0[if !cfg!(feature = "legacy-fixtures") {
@@ -241,7 +249,7 @@ impl Bundle {
         let slug = if slug.is_empty() { "user" } else { &slug };
         let join = format!("00-join-{slug}");
         if !empty
-            && !checked(root, ".trellis/.developer")?.exists()
+            && !checked(&crate::state::initial(root)?, ".developer")?.exists()
             && !checked(root, &format!(".trellis/tasks/{join}"))?.exists()
         {
             for (path, entry) in self.expand(&self.host()["projects"]["join"])? {

@@ -7,7 +7,7 @@ use std::{
 };
 
 fn read_name(root: &Path) -> Option<String> {
-    fs::read_to_string(root.join(".trellis/.developer"))
+    fs::read_to_string(crate::project::checked(&crate::state::base(root).ok()?, ".developer").ok()?)
         .ok()?
         .lines()
         .find_map(|line| line.strip_prefix("name="))
@@ -76,9 +76,9 @@ pub fn init_developer(root: &Path, name: &str) -> io::Result<String> {
     if let Some(existing) = developer(root) {
         return Ok(existing);
     }
-    let base = root.join(".trellis");
+    let base = crate::state::base(root)?;
     let identity = base.join(".developer");
-    let workspace = base.join("workspace");
+    let workspace = root.join(".trellis/workspace");
     let dir = workspace.join(name);
     if identity.try_exists()? || identity.is_symlink() || workspace.is_symlink() || dir.is_symlink()
     {
@@ -97,6 +97,7 @@ pub fn init_developer(root: &Path, name: &str) -> io::Result<String> {
     create_once(&dir.join("journal-1.md"), &journal)?;
     create_once(&dir.join("index.md"), &index)?;
     // Publish the identity last so a failed workspace setup can be retried.
+    fs::create_dir_all(&base)?;
     let mut pending = tempfile::NamedTempFile::new_in(base)?;
     writeln!(
         pending,

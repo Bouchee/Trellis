@@ -35,7 +35,12 @@ enum Action {
     },
     /// Inspect legacy script ownership without modifying the project.
     MigrationCheck,
-    /// Report program, supported workspace format and template versions.
+    /// Show the device-local project directory or import legacy identity and sessions.
+    LocalState {
+        #[arg(long)]
+        import: bool,
+    },
+    /// Report CLI, workspace format and workflow versions.
     Version {
         #[arg(long)]
         json: bool,
@@ -65,6 +70,11 @@ enum Action {
     },
     /// Preview or apply project template updates.
     Update {
+        /// Skip the persistent backup for ordinary, conflict-free updates.
+        #[arg(long, requires = "yes", conflicts_with_all = [
+            "force", "migrate", "skip_all", "create_new", "allow_downgrade"
+        ])]
+        no_backup: bool,
         #[arg(long)]
         dry_run: bool,
         /// Apply non-conflicting changes without an interactive prompt.
@@ -391,10 +401,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("{data}");
         } else {
             println!(
-                "trellis {}  workspace format {}  templates {}",
+                "trellis {}  workspace format {}  workflow {}",
                 env!("CARGO_PKG_VERSION"),
                 data["format"],
-                data["template"].as_str().unwrap_or_default()
+                data["workflow"].as_str().unwrap_or_default()
             );
             if root.is_some() {
                 println!("Installed workspace {}", data["workspace"]);
@@ -403,6 +413,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
     if let Action::Update {
+        no_backup,
         force,
         skip_all,
         create_new,
@@ -416,6 +427,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             return Err("Use --dry-run to preview or --yes to apply; resolve conflicts with --force, --skip-all or --create-new".into());
         }
         let options = trellis_core::project::Preview {
+            no_backup,
             force,
             skip_all,
             create_new,
@@ -502,6 +514,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "{}",
                 trellis_core::project::restore_migration(root, &backup, &sha256, yes)?
             );
+            return Ok(());
+        }
+        Action::LocalState { import } => {
+            if import {
+                trellis_core::state::import(root)?;
+            }
+            println!("{}", trellis_core::state::base(root)?.display());
             return Ok(());
         }
         Action::MigrationCheck => {

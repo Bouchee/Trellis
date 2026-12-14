@@ -232,6 +232,12 @@ pub(super) fn refresh(files: &mut Files, yaml: &Value) -> Result<bool> {
 }
 
 fn custom_workflow(files: &mut Files, id: &str) -> Result<()> {
+    if let Some((value, _)) = files.get_mut(WORKFLOW_VERSION) {
+        if id.len() > 240 || id.chars().any(char::is_control) {
+            return Err("Invalid workflow identifier".into());
+        }
+        *value = format!("custom:{id}");
+    }
     let body = &mut files.get_mut(CONFIG).ok_or("Missing config")?.0;
     *body = format!("{}\n\nworkflow_template: {}\n", body.trim_end(), json!(id));
     Ok(())

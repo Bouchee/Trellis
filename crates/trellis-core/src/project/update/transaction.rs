@@ -154,6 +154,7 @@ impl Plan {
         installed: Option<String>,
         raw: Option<String>,
         to: &str,
+        no_backup: bool,
     ) -> Result<String> {
         if !self.blocked.is_empty() {
             return Err(format!(
@@ -249,6 +250,14 @@ impl Plan {
             .tempfile_in(&workflow)
             .map_err(|e| format!("Cannot acquire {}: {e}", lock_path.display()))?;
         verify(root, &expected)?;
+        if no_backup {
+            if !self.moves.is_empty() || !self.cleanup_dirs.is_empty() {
+                return Err("Migrations require a recovery manifest".into());
+            }
+            let count = writes.len();
+            install::execute(root, writes)?;
+            return Ok(format!("Updated {count} files without a backup."));
+        }
         let temp = tempfile::Builder::new()
             .prefix(".backup-")
             .tempdir_in(workflow)?;
@@ -273,7 +282,7 @@ impl Plan {
             .any(|m| m.source == ".trellis/scripts/task.py" && m.target.is_none())
             && writes.contains_key(".trellis/.format-version");
         let manifest = json!({"before":expected,"writes":writes.keys().collect::<Vec<_>>(),"migrations":actions,
-        "native_after":if native {Some(after)} else {None}});
+        "cleanup_dirs":self.cleanup_dirs,"native_after":if native {Some(after)} else {None}});
         let recovery = if native {
             format!(
                 "\nRestore SHA256: {:x}",
@@ -292,6 +301,14 @@ impl Plan {
         apply_batch(root, &backup, &self.moves, || {
             install::execute(root, writes)
         })?;
+        for key in &self.cleanup_dirs {
+            if let Ok(path) = checked(root, key) {
+                // A concurrent addition must never be removed.
+                if let Err(err) = fs::remove_dir(path) {
+                    eprintln!("Kept {key}: {err}");
+                }
+            }
+        }
         Ok(format!(
             "Updated {count} files, {} migrations. Backup: {}{recovery}",
             self.moves.len(),
@@ -330,8 +347,27 @@ pub fn restore_migration(root: &Path, backup: &str, sha: &str, apply: bool) -> R
         None
     };
     verify(root, &after)?;
+    let dirs: Vec<String> = match doc.get("cleanup_dirs") {
+        Some(value) => serde_json::from_value(value.clone())?,
+        None => vec![],
+    };
+    for key in &dirs {
+        if !cleanup::DIRS.contains(&key.as_str()) {
+            return Err("Invalid cleanup directory".into());
+        }
+        let path = checked(root, key)?;
+        if path.try_exists()? && !path.is_dir() {
+            return Err(format!("Restore collision: {key}").into());
+        }
+    }
     for (key, sum) in &before {
-        if protected(key) || key.split('/').any(|p| p.eq_ignore_ascii_case(".git")) {
+        let retired_marker = protected(key)
+            && sum.is_some()
+            && after[key].is_none()
+            && cleanup::marker(&files, key)?.is_some();
+        if (protected(key) && !retired_marker)
+            || key.split('/').any(|p| p.eq_ignore_ascii_case(".git"))
+        {
             return Err("Protected restore path".into());
         }
         if let Some(sum) = sum {
@@ -349,6 +385,13 @@ pub fn restore_migration(root: &Path, backup: &str, sha: &str, apply: bool) -> R
     let temp = tempfile::tempdir_in(workflow)?;
     let mut undo = Undo::default();
     let result = (|| -> Result<()> {
+        for key in dirs.iter().rev() {
+            let path = checked(root, key)?;
+            if !path.try_exists()? {
+                fs::create_dir(&path)?;
+                undo.dirs.push(path);
+            }
+        }
         for (i, (key, sum)) in before.iter().enumerate() {
             let path = checked(root, key)?;
             let stage = temp.path().join(format!("restore-{i}"));
