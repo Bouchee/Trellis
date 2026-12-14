@@ -1,14 +1,14 @@
 # Trellis Rust
 
-[简体中文](README_CN.md) · [Release notes](trellis-cli/distribution/notes/rust-v1.0.0.md) · [CLI guide](trellis-cli/README.md)
+[简体中文](README_CN.md) · [Release notes](trellis-cli/distribution/notes/rust-v1.0.1.md) · [CLI guide](trellis-cli/README.md)
 
 Trellis keeps the context for AI coding tasks in your repository. When you resume a task in a new session, the agent can read the agreed scope, project conventions, and previous checks.
 
-This Rust fork of [Trellis](https://github.com/mindfold-ai/Trellis) ships a native CLI. The **1.0.0** binaries run core commands and managed hooks without Node.js, Python, or a Rust toolchain. Git operations still require Git.
+This Rust fork of [Trellis](https://github.com/mindfold-ai/Trellis) ships a native CLI. The **1.0.1** binaries run core commands and managed hooks without Node.js, Python, or a Rust toolchain. Git operations still require Git.
 
 ## Install the CLI
 
-Choose the archive for your machine from a trusted [release](https://github.com/Bouchee/Trellis/releases/tag/rust-v1.0.0). For a signed release, verify `SHA256SUMS.sig` with an independently trusted Ed25519 key. Match the archive digest against `SHA256SUMS`. Extract the entire archive and run the installer from that directory.
+Choose the archive for your machine from a trusted [release](https://github.com/Bouchee/Trellis/releases/tag/rust-v1.0.1). For a signed release, verify `SHA256SUMS.sig` with an independently trusted Ed25519 key. Match the archive digest against `SHA256SUMS`. Extract the entire archive and run the installer from that directory.
 
 | Platform | Install | Default directory |
 | --- | --- | --- |
@@ -16,6 +16,8 @@ Choose the archive for your machine from a trusted [release](https://github.com/
 | Windows AMD64 | `.\trellis.exe install` | `%LOCALAPPDATA%\Trellis\bin` |
 
 Use these commands with signed packages that include the new `install` subcommand. From the fully extracted folder, the installer verifies the signed manifest and executable digest and updates your user PATH. To uninstall, run `./trellis uninstall` (macOS) or `.\trellis.exe uninstall` (Windows) from the extracted folder.
+
+Linux is supported from source only. See the build instructions below.
 
 **Released 1.0.0** still uses `sh install.sh` on macOS or `pwsh -NoProfile -File .\install.ps1` on Windows. The Windows script requires a compatible execution policy.
 

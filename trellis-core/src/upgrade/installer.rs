@@ -9,7 +9,7 @@ fn destination() -> Result<(PathBuf, bool)> {
     let update_path = custom.is_none();
     let dir = match custom {
         Some(p) => PathBuf::from(p),
-        #[cfg(target_os = "macos")]
+        #[cfg(unix)]
         None => PathBuf::from(env::var_os("HOME").ok_or("Missing HOME")?).join(".local/bin"),
         #[cfg(windows)]
         None => PathBuf::from(env::var_os("LOCALAPPDATA").ok_or("Missing LOCALAPPDATA")?)
@@ -30,7 +30,7 @@ fn destination() -> Result<(PathBuf, bool)> {
     Ok((dir, update_path))
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 fn update_path(dir: &Path, remove: bool) -> Result<()> {
     // Other tools share ~/.local/bin. Leave the PATH entry in place on uninstall.
     if remove {
@@ -40,7 +40,17 @@ fn update_path(dir: &Path, remove: bool) -> Result<()> {
         .parent()
         .and_then(Path::parent)
         .ok_or("Missing home directory")?;
-    let profile = checked(home, ".zprofile")?;
+    let name = if cfg!(target_os = "macos")
+        || env::var_os("SHELL").is_some_and(|s| Path::new(&s).ends_with("zsh"))
+    {
+        ".zprofile"
+    } else {
+        [".bash_profile", ".bash_login"]
+            .into_iter()
+            .find(|p| home.join(p).exists())
+            .unwrap_or(".profile")
+    };
+    let profile = checked(home, name)?;
     let line = r#"export PATH="$HOME/.local/bin:$PATH""#;
     let current = match fs::read_to_string(&profile) {
         Ok(s) => s,

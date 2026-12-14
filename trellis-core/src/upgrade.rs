@@ -1,5 +1,5 @@
 //! Offline upgrades. The trust anchor comes from the operator, never from the package.
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 pub mod installer;
 
 use crate::project::checked;
@@ -43,6 +43,11 @@ fn install_bytes(dir: &Path, name: &str) -> Result<Vec<u8>> {
 }
 fn architecture(bytes: &[u8], platform: &str) -> bool {
     match platform {
+        "linux-amd64" => {
+            bytes.len() >= 64
+                && bytes.starts_with(b"\x7fELF\x02\x01\x01")
+                && matches!(&bytes[16..20], [2 | 3, 0, 62, 0])
+        }
         "macos-arm64" => bytes.starts_with(&[0xcf, 0xfa, 0xed, 0xfe, 12, 0, 0, 1]),
         "windows-amd64" if bytes.starts_with(b"MZ") && bytes.len() >= 64 => {
             let pos = u32::from_le_bytes(bytes[60..64].try_into().unwrap()) as usize;
@@ -160,8 +165,12 @@ fn replace(dir: &Path, current: &[u8], next: &[u8], expected: Option<Version>) -
 fn platform() -> Result<&'static str> {
     match (std::env::consts::OS, std::env::consts::ARCH) {
         ("windows", "x86_64") => Ok("windows-amd64"),
+        ("linux", "x86_64") => Ok("linux-amd64"),
         ("macos", "aarch64") => Ok("macos-arm64"),
-        _ => Err("Installation and upgrade support macOS ARM64 and Windows AMD64 only".into()),
+        _ => Err(
+            "Installation and upgrade support macOS ARM64, Linux AMD64 and Windows AMD64 only"
+                .into(),
+        ),
     }
 }
 
@@ -217,4 +226,16 @@ pub fn upgrade(
         _ => return Err("Supply --package DIR --key TRUSTED_HEX or --rollback SHA256".into()),
     };
     replace(&dir, &current, &next, expected)
+}
+
+#[test]
+fn linux_requires_a_complete_x86_64_elf_header() {
+    let mut header = [0; 64];
+    header[..7].copy_from_slice(b"\x7fELF\x02\x01\x01");
+    header[16] = 3;
+    header[18] = 62;
+    assert!(architecture(&header, "linux-amd64"));
+    assert!(!architecture(&header[..63], "linux-amd64"));
+    header[18] = 183;
+    assert!(!architecture(&header, "linux-amd64"));
 }

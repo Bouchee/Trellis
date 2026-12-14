@@ -1,12 +1,12 @@
-[English](README.md) · [正式版说明](trellis-cli/distribution/notes/rust-v1.0.0.md) · [命令行指南](trellis-cli/README.md)
+[English](README.md) · [正式版说明](trellis-cli/distribution/notes/rust-v1.0.1.md) · [命令行指南](trellis-cli/README.md)
 
 Trellis 把 AI 编程任务的上下文保存在项目仓库里。换个会话继续开发时，智能体可以查到上次确认的需求、项目约定和已经做过的验证。
 
-本项目是 [Trellis](https://github.com/mindfold-ai/Trellis) 的 Rust 分支。使用 **1.0.0** 预编译程序运行核心命令和托管钩子，无需安装 Node.js、Python 或 Rust 工具链。涉及 Git 的操作仍需安装 Git。
+本项目是 [Trellis](https://github.com/mindfold-ai/Trellis) 的 Rust 分支。使用 **1.0.1** 预编译程序运行核心命令和托管钩子，无需安装 Node.js、Python 或 Rust 工具链。涉及 Git 的操作仍需安装 Git。
 
 ## 安装命令行工具
 
-从可信的[发行页面](https://github.com/Bouchee/Trellis/releases/tag/rust-v1.0.0)选择对应平台的压缩包。对于签名发行包，先通过独立可信渠道确认 Ed25519 公钥，用它验证 `SHA256SUMS.sig`，再对照 `SHA256SUMS` 核对压缩包摘要。完整解压后，在解压目录运行安装命令。
+从可信的[发行页面](https://github.com/Bouchee/Trellis/releases/tag/rust-v1.0.1)选择对应平台的压缩包。对于签名发行包，先通过独立可信渠道确认 Ed25519 公钥，用它验证 `SHA256SUMS.sig`，再对照 `SHA256SUMS` 核对压缩包摘要。完整解压后，在解压目录运行安装命令。
 
 | 平台 | 安装命令 | 默认目录 |
 | --- | --- | --- |
@@ -14,6 +14,8 @@ Trellis 把 AI 编程任务的上下文保存在项目仓库里。换个会话�
 | Windows AMD64 | `.\trellis.exe install` | `%LOCALAPPDATA%\Trellis\bin` |
 
 以上命令适用于包含 `install` 子命令的新版签名包。请在完整解压的目录中运行。安装程序会验证签名清单和程序摘要，默认更新当前用户的 PATH。卸载时在解压目录运行 `./trellis uninstall`（macOS）或 `.\trellis.exe uninstall`（Windows）。
+
+Linux 仅提供源码支持，请按下文说明自行构建。
 
 **已发布的 1.0.0** 仍使用 `sh install.sh`（macOS）或 `pwsh -NoProfile -File .\install.ps1`（Windows）。Windows 脚本受本机执行策略限制。
 
