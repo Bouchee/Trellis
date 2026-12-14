@@ -192,3 +192,7 @@ tmp1/
 .gitnexus
 .codegraph/
 /target/
+
+# Keep local Trellis task records and journals out of commits.
+/.trellis/tasks/
+/.trellis/workspace/
