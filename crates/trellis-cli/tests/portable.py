@@ -103,13 +103,10 @@ with tempfile.TemporaryDirectory() as tmp:
         body = start["hookSpecificOutput"]["additionalContext"]
         assert "Phase Index" not in body and "<workflow-state>" not in body
         assert start.get("additional_context", body) == body
-        if platform == "claude":
-            assert "Active tasks:" not in body and len(body) < 500
-        else:
-            assert "Git:" in body and "Active tasks:" in body and "Journal:" in body
-            assert "guides/index.md" in body and len(body) < 2000
-            assert f"trellis context --mode phase --step <step> --platform {platform}" in body
-            assert all(step in body for step in ("1.1", "2.1", "2.2", "3.3"))
+        assert "Git:" in body and "Active tasks:" in body and "Journal:" in body
+        assert "guides/index.md" in body and len(body) < 2000
+        assert f"trellis context --mode phase --step <step> --platform {platform}" in body
+        assert all(step in body for step in ("1.1", "2.1", "2.2", "3.3"))
         if platform == "pi":
             assert start["taskDir"] == expected_dir
             assert "<workflow-state>" in start["workflowState"]
