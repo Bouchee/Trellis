@@ -14,8 +14,8 @@ parser.add_argument("binary", type=Path)
 parser.add_argument("--compare", type=Path, help="Independent reference executable")
 args = parser.parse_args()
 native = [args.binary.resolve()]
-repo = Path(__file__).resolve().parents[3]
-bundle = json.loads(gzip.decompress((repo / "crates/trellis-core/assets/templates.json.gz").read_bytes()))
+repo = Path(__file__).resolve().parents[2]
+bundle = json.loads(gzip.decompress((repo / "trellis-core/assets/templates.json.gz").read_bytes()))
 platforms = list(bundle["portable"]["platforms"])
 env = {k: v for k, v in os.environ.items() if not k.startswith(("TRELLIS_", "GIT_"))}
 env.update(CI="true", PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1", GIT_CONFIG_GLOBAL=os.devnull,

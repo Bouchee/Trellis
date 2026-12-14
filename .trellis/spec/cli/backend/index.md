@@ -1,6 +1,6 @@
 # Rust development
 
-Use `crates/trellis-cli/src` for command parsing. Keep project operations in `crates/trellis-core/src`. See [distribution and upgrade checks](../../../../crates/trellis-cli/README.md).
+Use `trellis-cli/src` for command parsing. Keep project operations in `trellis-core/src`. See [distribution and upgrade checks](../../../../trellis-cli/README.md).
 
 The following TypeScript guidelines describe the previous implementation. Use them only for historical comparisons.
 

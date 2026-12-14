@@ -11,9 +11,9 @@ import tomllib
 import zipfile
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[2]
+ROOT = HERE.parents[1]
 VERSION = tomllib.loads((ROOT/"Cargo.toml").read_text("utf8"))["workspace"]["package"]["version"]
-META = json.loads((ROOT/"crates/trellis-core/assets/versions.json").read_bytes())
+META = json.loads((ROOT/"trellis-core/assets/versions.json").read_bytes())
 TARGETS = {"windows-amd64": ("trellis.exe", "install.ps1"),
            "macos-arm64": ("trellis", "install.sh")}
 

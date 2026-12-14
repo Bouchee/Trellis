@@ -2,7 +2,7 @@
   "include": [
     ".trellis/scripts/**/*.py",
     ".claude/hooks/**/*.py",
-    "crates/trellis-cli/**/*.py"
+    "trellis-cli/**/*.py"
   ],
   "exclude": ["**/node_modules", "**/__pycache__", "dist"],
   "typeCheckingMode": "standard",

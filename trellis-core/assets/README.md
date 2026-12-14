@@ -19,7 +19,7 @@ A different compressor can produce different gzip headers for the same content.
 2. Read its pair of source filename and management flag. Multiple platforms can share a file.
 3. Edit the file relative to `source/`. For a platform-specific variant, add a file and append its name to [bodies.json](source/bodies.json).
 4. Keep the initialization and [update](source/update.json) maps consistent. Preserve intentional differences in file ownership.
-5. Regenerate the bundles. Check fresh initialization, an existing workspace and local edits with the Python tests in `crates/trellis-cli/tests/`.
+5. Regenerate the bundles. Check fresh initialization, an existing workspace and local edits with the Python tests in `trellis-cli/tests/`.
 
 The position in the body list determines the numeric ID. The four reserved entries preserve the historical version slot, format, workflow and CLI placeholder.
 The CLI fills its own version at runtime. The workflow source and digest are in [versions.json](versions.json).

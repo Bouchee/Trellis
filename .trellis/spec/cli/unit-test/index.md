@@ -1,6 +1,6 @@
 # Rust development
 
-Use `cargo test --workspace --locked` for Rust tests. Run the Python integration tests in `crates/trellis-cli/tests` with the binaries specified in `.github/workflows/rust.yml`.
+Use `cargo test --workspace --locked` for Rust tests. Run the Python integration tests in `trellis-cli/tests` with the binaries specified in `.github/workflows/rust.yml`.
 
 The following TypeScript guidelines describe the previous implementation. Use them only for historical comparisons.
 

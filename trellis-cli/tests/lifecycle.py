@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tempfile
 
-source = Path(__file__).resolve().parents[3]
+source = Path(__file__).resolve().parents[2]
 native = [str(Path(sys.argv[1]).resolve()), "task"] if len(sys.argv) > 1 else None
 
 
