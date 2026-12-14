@@ -1,4 +1,4 @@
-//! Embedded, versioned project templates. See assets/generate.mjs.
+//! Embedded, versioned project templates. See examples/assets.rs.
 mod detect;
 mod versions;
 pub use versions::check_format;

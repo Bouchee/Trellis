@@ -8,7 +8,7 @@ import sys
 import tempfile
 
 native = [Path(sys.argv[1]).resolve()]
-repo = Path(__file__).resolve().parents[3]
+reference = [Path(sys.argv[2]).resolve()]
 env = {k: v for k, v in os.environ.items() if not k.startswith(("TRELLIS_", "GIT_"))}
 env.update(CI="true", NO_COLOR="1", PYTHONDONTWRITEBYTECODE="1",
            GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
@@ -22,10 +22,7 @@ def run(cmd, *args):
 
 
 with tempfile.TemporaryDirectory() as tmp:
-    stub = Path(tmp) / "offline.cjs"
-    stub.write_text("global.fetch=async()=>({ok:false});")
-    node = ["node", "--require", stub, repo / "packages/cli/bin/trellis.js"]
-    for i, (first, second) in enumerate([(node, native), (native, node)]):
+    for i, (first, second) in enumerate([(reference, native), (native, reference)]):
         root = Path(tmp) / f"case {i}"
         root.mkdir()
         run(first, "init", "--yes", "--codex", "--cursor", "--user", "alice")

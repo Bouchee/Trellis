@@ -6,7 +6,6 @@ import subprocess
 import sys
 import tempfile
 
-repo = Path(__file__).resolve().parents[3]
 exe = Path(sys.argv[1]).resolve()
 env = {k:v for k,v in os.environ.items() if not k.startswith(("TRELLIS_", "GIT_"))}
 env.update(CI="true", NO_COLOR="1", PYTHONDONTWRITEBYTECODE="1", GIT_CONFIG_NOSYSTEM="1",
@@ -28,9 +27,7 @@ with tempfile.TemporaryDirectory() as tmp:
     env["TRELLIS_STATE_HOME"] = str(Path(tmp) / "device-state")
     root = Path(tmp) / "迁移 fixture"
     root.mkdir()
-    stub = Path(tmp) / "offline.cjs"
-    stub.write_text("global.fetch=async()=>({ok:false});")
-    legacy = [Path(sys.argv[2]).resolve()] if len(sys.argv)>2 else ["node","--require",stub,repo/"packages/cli/bin/trellis.js"]
+    legacy = [Path(sys.argv[2]).resolve()]
     run(*legacy,"init","--yes","--user","alice",
         "--codex","--cursor","--claude","--with-statusline")
     # Only the fixture generator may use legacy tools. The native CLI gets an empty PATH.

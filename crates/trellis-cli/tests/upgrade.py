@@ -24,12 +24,12 @@ def call(*args, fail=False):
 
 def sign():
     (package/"manifest.json").write_bytes(json.dumps(meta).encode())
-    return subprocess.check_output(["node","-e", """
-        const crypto=require('node:crypto'),fs=require('node:fs');
-        const {publicKey,privateKey}=crypto.generateKeyPairSync('ed25519');
-        fs.writeFileSync('manifest.sig',crypto.sign(null,fs.readFileSync('manifest.json'),privateKey).toString('hex'));
-        process.stdout.write(publicKey.export({format:'der',type:'spki'}).subarray(-32).toString('hex'));
-    """], cwd=package, text=True)
+    signer = repo / "target/debug/examples" / ("sign.exe" if windows else "sign")
+    private, public = json.loads(subprocess.check_output([signer, "--test-key"]))
+    env = dict(os.environ, TRELLIS_RELEASE_PRIVATE_KEY=private, TRELLIS_RELEASE_PUBLIC_KEY=public)
+    signature = subprocess.check_output([signer], input=(package/"manifest.json").read_bytes(), env=env)
+    (package/"manifest.sig").write_bytes(signature)
+    return public
 
 
 with tempfile.TemporaryDirectory() as tmp:

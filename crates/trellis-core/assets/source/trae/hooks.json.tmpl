@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "trellis hook session-start --platform trae",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "RunCommand|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "trellis hook inject-shell-session-context --platform trae",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "trellis hook inject-workflow-state --platform trae",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

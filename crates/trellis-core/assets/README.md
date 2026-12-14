@@ -1,0 +1,35 @@
+# Native resource maintenance
+
+The Rust CLI embeds `templates.json.gz` and `update.json.gz`. Normal builds read these files directly.
+Run these commands from the repository root after editing a template.
+
+```sh
+cargo run --locked --example assets
+cargo run --locked --example assets -- --check
+```
+
+The first command writes both bundles. The second compares the decompressed bytes without writing files.
+A different compressor can produce different gzip headers for the same content.
+
+## Editing a template
+
+1. Find the destination path under `portable` in [templates.json](source/templates.json).
+2. Read its pair of source filename and management flag. Multiple platforms can share a file.
+3. Edit the file relative to `source/`. For a platform-specific variant, add a file and append its name to [bodies.json](source/bodies.json).
+4. Keep the initialization and [update](source/update.json) maps consistent. Preserve intentional differences in file ownership.
+5. Regenerate the bundles. Check fresh initialization, an existing workspace and local edits with the Python tests in `crates/trellis-cli/tests/`.
+
+The position in the body list determines the numeric ID. The four reserved entries preserve the historical version slot, format, workflow and CLI placeholder.
+The CLI fills its own version at runtime. The workflow source and digest are in [versions.json](versions.json).
+The managed files include host-specific scripts and examples. Keep their bytes and line endings intact.
+
+## Compatibility inputs
+
+The native sources were extracted from commit `13bed45cf2235abae1a05505d2bb4f160181111f`.
+The two frozen 0.6.17 archives supply historical migration fingerprints and legacy test inputs.
+Keep them independent of edits to the native sources. Their decompressed SHA-256 values are listed below.
+
+| Archive | SHA-256 |
+| --- | --- |
+| legacy-templates.json.gz | 39cd65f7bda476ccef40695a2dd7f6e06a4c11fad4bff84bc846f3d5042e1778 |
+| legacy-update.json.gz | 4aec6dca1ff99a77f71b1de19951d933aff22c111f025791445374f2192eb08a |

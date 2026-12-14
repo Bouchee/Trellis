@@ -2,11 +2,11 @@
   "include": [
     ".trellis/scripts/**/*.py",
     ".claude/hooks/**/*.py",
-    "packages/cli/src/templates/**/*.py"
+    "crates/trellis-cli/**/*.py"
   ],
   "exclude": ["**/node_modules", "**/__pycache__", "dist"],
   "typeCheckingMode": "standard",
-  "pythonVersion": "3.9",
+  "pythonVersion": "3.12",
   "reportMissingImports": true,
   "reportMissingTypeStubs": false,
   "reportUnusedVariable": true,

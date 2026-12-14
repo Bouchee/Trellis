@@ -1,134 +1,77 @@
-# Trellis Rust
+[English](README.md) · [候选版说明](crates/trellis-cli/distribution/notes/rust-v1.0.0-rc.1.md) · [命令行指南](crates/trellis-cli/README.md)
 
-<p align="center">
-<strong>开箱即用的 AI 编码工程化框架</strong><br/>
-<sub>Trellis 将项目规范、任务计划和会话记录保存在仓库中，便于后续任务和会话复用。</sub>
-</p>
+Trellis 把 AI 编程任务的上下文保存在项目仓库里。换个会话继续开发时，智能体可以查到上次确认的需求、项目约定和已经做过的验证。
 
-<p align="center">
-<a href="./README.md">English</a> •
-<a href="https://docs.trytrellis.app/zh">上游文档</a> •
-<a href="#快速开始">快速开始</a> •
-<a href="https://docs.trytrellis.app/zh/advanced/multi-platform">支持平台</a> •
-<a href="https://docs.trytrellis.app/zh/start/real-world-scenarios">使用场景</a>
-</p>
+本项目是 [Trellis](https://github.com/mindfold-ai/Trellis) 的 Rust 分支。使用 **1.0.0-rc.1** 预编译程序运行核心命令和托管钩子，无需安装 Node.js、Python 或 Rust 工具链。涉及 Git 的操作仍需安装 Git。
 
-## 此 fork 的改动
+## 安装命令行工具
 
-- **Poteto 规划。** 有多个可行方案时，可指定 `prototype`，在独立目录中对比方案。复杂功能可指定 `feature`，先确定数据、接口和并行分工。工作流包含选择规则时，也可以按任务采用这两种方法。Trellis 将选择写入任务计划，续接时恢复。[规划方法](packages/cli/src/templates/common/bundled-skills/trellis-poteto-mode/SKILL.md)
-- **续接已有任务。** 在新会话中提供任务编号。对处于 `in_progress` 的任务，`trellis task bind` 将它关联到当前会话，且不会再次触发 `after_start` hook。[续接规则](packages/cli/src/templates/common/commands/continue.md)
-- **按需修改已评审的计划。** 查询进度时沿用已有 PRD 和评审。局部修订只更新受影响的条款和引用。需求有实质变化时，须重新取得实施批准。用户要求整理多轮规划时，删除废弃草案，保留有效例外、证据和待决问题。[规划规则](packages/cli/src/templates/common/skills/brainstorm.md)
+从可信的[发行页面](https://github.com/Bouchee/Trellis/releases)选择对应平台的压缩包。对于签名发行包，先通过独立可信渠道确认 Ed25519 公钥，用它验证 `SHA256SUMS.sig`，再对照 `SHA256SUMS` 核对压缩包摘要。完整解压后，在解压目录运行安装命令。
 
-## 快速开始
+| 平台 | 安装命令 | 默认目录 |
+| --- | --- | --- |
+| macOS ARM64 | `sh install.sh` | `~/.local/bin` |
+| Windows AMD64 | `pwsh -NoProfile -File .\install.ps1` | `%LOCALAPPDATA%\Trellis\bin` |
 
-下载适用于 macOS ARM64 或 Windows AMD64 的[原生预览版](crates/trellis-cli/README.md)。从源码构建可运行 `cargo build --locked --release`，将生成的 trellis-rs 放到 PATH 中并命名为 trellis，供钩子调用。
+重启终端和编辑器，运行 `trellis --version`，确认版本为 `1.0.0-rc.1`。如果仍显示旧版，macOS 用户可运行 `type -a trellis`，Windows 用户可运行 `Get-Command trellis -All`。检查终端和编辑器的 PATH，确保原生程序目录排在旧版 npm 启动器之前。
+
+从源码构建时，在仓库根目录运行 `cargo build --locked --release`。将生成的 `target/release/trellis-rs` 以 `trellis` 的名称放到 PATH 中，供钩子调用。Windows 下保留 `.exe` 扩展名。
+
+## 初始化新项目
+
+如果项目中已有 `.trellis/`，请直接阅读[已有项目](#已有项目)。新项目可在根目录运行以下命令，将 `alice` 换成你的开发者名称。这里以 Codex 为例，其他工具的选项可通过 `trellis init --help` 查看。
 
 ```sh
-trellis version --json
-trellis init --codex --pi --droid --yes --user your-name
+trellis init --codex --yes --user alice
+trellis context --mode default
+trellis task list
 ```
 
-仅在新项目执行 init。旧项目请先在私有副本中运行 `trellis update --migrate --dry-run`，核对[迁移和恢复步骤](crates/trellis-cli/README.md#legacy-migration-rehearsal)。
+任务列表中应出现 **Bootstrap Guidelines**。用 Codex 打开项目，试着这样开始第一轮对话。
 
-## 为什么用 Trellis？
+> 继续 Bootstrap Guidelines 任务。找出仓库里的测试命令，列出每条命令的出处。等我确认后，再写入项目规范。
 
-| 能力 | 带来的改变 |
+## 跨会话继续工作
+
+| 想了解什么 | 去哪里查 |
 | --- | --- |
-| **项目规范** | 将约定存放在 `.trellis/spec/`，按任务提供相关规范。 |
-| **任务驱动工作流** | PRD、实现上下文、审查上下文与任务状态统一存放于 `.trellis/tasks/`，AI 开发过程保持结构化、可追溯。 |
-| **项目记忆** | `.trellis/workspace/` 中的工作日志（journal）会保留上一次会话的脉络，因此每次新会话都能基于真实上下文开始。 |
-| **团队共享标准** | Spec 随仓库一同版本化，个人总结出的规则与流程可以直接成为整个团队的基础设施。 |
-| **多平台复用** | 同一套 Trellis 结构覆盖 22 个 AI coding 平台，无需为每个工具单独搭建工作流。 |
+| 项目有哪些约定？ | `.trellis/spec/` 保存项目规范和示例。 |
+| 这次要做什么？ | `.trellis/tasks/` 记录各任务的状态，任务目录中的 `prd.md` 可用于记录需求和验收条件。 |
+| 上次验证了什么？ | `.trellis/workspace/` 保存开发者的工作日志。 |
 
-## 工作流程
+例如，开发 CSV 导出功能时，先在任务计划中约定列顺序和字符编码。实现后，把用于验证的样例文件记入日志。下次打开新会话，运行 `trellis task list`，将任务路径交给智能体。对于状态为 `in_progress` 的任务，可用 `trellis task bind TASK_PATH` 绑定当前会话，避免重复触发启动钩子。
 
-1. **规划。** 用 `trellis-brainstorm` 澄清需求并写入 `prd.md`。复杂任务还需设计和实施计划。明确批准当前评审版本后，才开始实现。
-2. **执行。** 按已批准的计划实施并验证。按当前工作流选择主会话直接执行或委派子代理。委派模式使用 `implement.jsonl` 和 `check.jsonl` 提供上下文。
-3. **收尾。** 验证通过后，更新必要的项目规范并提交任务改动。任务完成后使用当前平台的 finish-work 入口归档任务并记录会话。任务未完成时，可在新会话中提供任务编号来续接。
+复杂任务可使用 [Poteto 规划指南](crates/trellis-core/assets/source/trellis-poteto-mode/SKILL.md)。用 `prototype` 在独立目录对比方案，用 `feature` 规划接口和可并行开展的工作。
 
-[工作流模板](packages/cli/src/templates/trellis/workflow.md) · [收尾步骤](packages/cli/src/templates/common/commands/finish-work.md)
+## 已有项目
 
-## 资源
+安装命令行工具后，已有工作区保持原样。在每个项目根目录运行 `trellis version`，查看程序版本、工作区格式和工作流版本。
 
-| 需求 | 链接 |
-| --- | --- |
-| 查阅上游安装说明 | [上游快速开始](https://docs.trytrellis.app/zh/start/install-and-first-task) |
-| 了解各平台之间的差异 | [支持平台](https://docs.trytrellis.app/zh/advanced/multi-platform) |
-| 查看实际使用场景 | [真实场景](https://docs.trytrellis.app/zh/start/real-world-scenarios) |
-| 从 Spec 模板起步 | [Spec 模板](https://docs.trytrellis.app/zh/templates/specs-index) |
-| 查阅上游版本记录 | [更新日志](https://docs.trytrellis.app/zh/changelog) |
+### 更新原生工作区
 
-## 常见问题
+先用 `trellis update --dry-run` 预览差异。核对本地修改后，运行 `trellis update --yes` 应用无冲突的更新。
 
-<details>
-<summary><strong>Trellis 与 <code>CLAUDE.md</code>、<code>AGENTS.md</code>、<code>.cursorrules</code> 有何区别？</strong></summary>
+### 迁移旧版 Python 工作区
 
-这些文件本身是有用的入口，但容易在长期使用中变得冗长臃肿。Trellis 在此之上补充了：作用域明确的 Spec、按任务划分的 PRD、工作流关卡、工作区记忆，以及按平台自动生成的适配文件。
+先在暂停同步的私有副本上演练。确认所有设备都支持工作区格式 `1`。
 
-</details>
+```sh
+trellis migration-check
+trellis update --migrate --dry-run
+```
 
-<details>
-<summary><strong>Trellis 是否仅支持 Claude Code？</strong></summary>
+第一条命令清点旧脚本，第二条还会检查各工具的钩子和模板。如果迁移受阻，逐项核对提示的文件，保留自定义设置后再试。演练成功后，在原项目重复上述检查。确认变更范围后执行迁移。
 
-并非如此。Trellis 是项目层基础设施，可在多种 coding agent 与 IDE 中使用。
+```sh
+trellis update --migrate --yes
+trellis version
+trellis update --dry-run
+```
 
-</details>
+检查工作区报告中的 `legacy_python` 是否为 `false`，并确认预览中待迁移项为零。此后，所有设备都应使用原生 CLI 操作该项目。
 
-<details>
-<summary><strong>Trellis 适合个人开发者还是团队？</strong></summary>
+迁移必须生成恢复数据。将备份目录排除在共享同步之外，另行保存命令输出的 SHA-256。具体步骤见[恢复指南](crates/trellis-cli/README.md#legacy-migration-rehearsal)。运行 `trellis local-state` 可查看设备状态目录。[导入开发者身份和会话](crates/trellis-cli/README.md#new-workspaces)需要单独操作。
 
-两者皆可。个人开发者主要受益于记忆机制与可复用的工作流；团队使用收益更大——标准统一、任务边界清晰、上下文可审查，且具备跨平台可移植性。
+[维护原生模板](crates/trellis-core/assets/README.md) · [在无 Node.js 环境中构建和测试](crates/trellis-cli/README.md#development)
 
-</details>
-
-<details>
-<summary><strong>是否需要手动编写每一个 Spec 文件？</strong></summary>
-
-并不需要。多数团队的做法是先由 AI 基于现有代码生成初稿，再人工收紧关键规则。Trellis 的效果取决于是否将高价值规则显式化并纳入版本管理。
-
-</details>
-
-<details>
-<summary><strong>团队协作时是否会频繁产生冲突？</strong></summary>
-
-工作日志按开发者保存。共享规范与任务随仓库提交，由团队共同评审。
-
-</details>
-
-<details>
-<summary><strong>可以临时对比启用与关闭 Trellis 的项目表现吗？</strong></summary>
-
-可以。`trellis ablate` 会先在项目外创建并验证恢复事务，然后临时移除
-Trellis 管理的全部项目级表面。请新开一个 agent 会话进行对比；完成后运行
-`trellis restore`，即可精确恢复到消融前的状态。两个命令都支持
-`--dry-run` 预览。
-私有恢复事务会包含 `.trellis` 中 task、spec 和 workspace 的精确字节，
-其中可能有用户编写的敏感文本；事务会保留到恢复完成验证为止。
-
-它不同于永久删除的 `trellis uninstall`，也不同于只关闭 hooks 的
-`TRELLIS_HOOKS=0`。消融不会启动 agent、管理 worktree、隐藏 Git 变更，
-也不会删除全局 CLI、channel 日志或宿主会话记录。如果消融期间某个受管理
-路径被修改，恢复会拒绝全部写入，直到冲突被处理。
-
-</details>
-
-## 上游社区
-
-- [官方文档](https://docs.trytrellis.app/zh)
-- [GitHub Issues](https://github.com/mindfold-ai/Trellis/issues)
-- [Discord](https://discord.com/invite/tWcCZ3aRHc)
-- [技术博客](https://docs.trytrellis.app/zh/blog)
-
-### 联系我们
-
-<p align="center">
-<img src="assets/wx_link11.jpg" alt="微信群" width="260" />
-&nbsp;&nbsp;&nbsp;&nbsp;
-<img src="assets/feishu-group-qr.jpg" alt="飞书话题群" width="260" />
-</p>
-
-<p align="center">
-<a href="https://github.com/mindfold-ai/Trellis">官方仓库</a> •
-<a href="./LICENSE">AGPL-3.0 License</a> •
-由 <a href="https://github.com/mindfold-ai">Mindfold</a> 构建
-</p>
+[上游项目](https://github.com/mindfold-ai/Trellis) · [AGPL-3.0](LICENSE)

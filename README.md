@@ -43,7 +43,7 @@ Look for the **Bootstrap Guidelines** task. Open the project in Codex and try th
 
 For example, when adding CSV export, record the column order and encoding in the task plan. After implementation, record which files you tested. In a new session, run `trellis task list` and give the agent the task path. For an `in_progress` task, `trellis task bind TASK_PATH` attaches it to the session without repeating start hooks.
 
-For larger changes, use the [Poteto playbooks](packages/cli/src/templates/common/bundled-skills/trellis-poteto-mode/SKILL.md). Choose `prototype` to compare approaches in isolated directories or `feature` to plan interfaces and parallel work.
+For larger changes, use the [Poteto playbooks](crates/trellis-core/assets/source/trellis-poteto-mode/SKILL.md). Choose `prototype` to compare approaches in isolated directories or `feature` to plan interfaces and parallel work.
 
 ## Existing projects
 
@@ -73,5 +73,7 @@ trellis update --dry-run
 Check for `"legacy_python":false` in the workspace report and zero pending migrations in the preview. Use the native CLI on every device from then on.
 
 Migration requires recovery data. Keep the backup directory private and save the printed SHA-256 separately. See [recovery instructions](crates/trellis-cli/README.md#legacy-migration-rehearsal). Run `trellis local-state` to locate device settings. [Importing identity and sessions](crates/trellis-cli/README.md#new-workspaces) is a separate step.
+
+[Maintain native templates](crates/trellis-core/assets/README.md) · [Build and test without Node.js](crates/trellis-cli/README.md#development)
 
 [Upstream project](https://github.com/mindfold-ai/Trellis) · [AGPL-3.0](LICENSE)
