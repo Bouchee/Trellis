@@ -10,24 +10,39 @@ Trellis 把 AI 编程任务的上下文保存在项目仓库里。换个会话�
 
 | 平台 | 安装命令 | 默认目录 |
 | --- | --- | --- |
-| macOS ARM64 | `sh install.sh` | `~/.local/bin` |
-| Windows AMD64 | `pwsh -NoProfile -File .\install.ps1` | `%LOCALAPPDATA%\Trellis\bin` |
+| macOS ARM64 | `./trellis install` | `~/.local/bin` |
+| Windows AMD64 | `.\trellis.exe install` | `%LOCALAPPDATA%\Trellis\bin` |
 
-重启终端和编辑器，运行 `trellis --version`，确认版本为 `1.0.0`。如果仍显示旧版，macOS 用户可运行 `type -a trellis`，Windows 用户可运行 `Get-Command trellis -All`。检查终端和编辑器的 PATH，确保原生程序目录排在旧版 npm 启动器之前。
+以上命令适用于包含 `install` 子命令的新版签名包。请在完整解压的目录中运行。安装程序会验证签名清单和程序摘要，默认更新当前用户的 PATH。卸载时在解压目录运行 `./trellis uninstall`（macOS）或 `.\trellis.exe uninstall`（Windows）。
+
+**已发布的 1.0.0** 仍使用 `sh install.sh`（macOS）或 `pwsh -NoProfile -File .\install.ps1`（Windows）。Windows 脚本受本机执行策略限制。
+
+重启终端和编辑器，运行 `trellis --version`，确认版本与下载的发行包一致。如果仍显示旧版，macOS 用户可运行 `type -a trellis`，Windows 用户可运行 `Get-Command trellis -All`。检查终端和编辑器的 PATH，确保原生程序目录排在旧版 npm 启动器之前。
 
 从源码构建时，在仓库根目录运行 `cargo build --locked --release`。将生成的 `target/release/trellis-rs` 以 `trellis` 的名称放到 PATH 中，供钩子调用。Windows 下保留 `.exe` 扩展名。
 
 ## 初始化新项目
 
-如果项目中已有 `.trellis/`，请直接阅读[已有项目](#已有项目)。新项目可在根目录运行以下命令，将 `alice` 换成你的开发者名称。这里以 Codex 为例。仅支持 Codex（`--codex`，默认）、Claude Code（`--claude`）、Factory Droid（`--droid`）和 Pi（`--pi`）。可组合多个参数。
+在新项目根目录选择一条命令。省略平台名时默认启用 Codex。
 
 ```sh
-trellis init --codex --yes --user alice
+trellis init
+trellis init pi
+trellis init claude
+trellis init droid
+trellis init codex pi
+```
+
+以上是当前源码的用法。**已发布的 1.0.0** 请用 `trellis init --yes` 或 `trellis init --pi --yes`。旧参数可与平台名混用。重复初始化会保留已有平台。遇到已管理文件的改动时，交互式终端会询问是否覆盖，默认保留。使用 `--yes` 可跳过提示并保留本地文件。
+
+如需指定开发者，在初始化命令后加 `--user alice`，将 `alice` 换成你的名字。然后检查项目状态。
+
+```sh
 trellis context --mode default
 trellis task list
 ```
 
-任务列表中应出现 **Bootstrap Guidelines**。用 Codex 打开项目，试着这样开始第一轮对话。
+首次初始化时指定开发者或自动读取到 Git 用户名后，任务列表中应出现 **Bootstrap Guidelines**。用 Codex 打开项目，试着这样开始第一轮对话。
 
 > 继续 Bootstrap Guidelines 任务。找出仓库里的测试命令，列出每条命令的出处。等我确认后，再写入项目规范。
 
@@ -52,6 +67,8 @@ trellis task list
 先用 `trellis update --dry-run` 预览差异。核对本地修改后，运行 `trellis update --yes` 应用无冲突的更新。
 
 ### 迁移旧版 Python 工作区
+
+仅支持 `.trellis/.version` 为 **0.6.17 及更早版本**的旧工作区，仍需通过脚本和模板校验。版本缺失、无效或高于上限时不会执行迁移。原生工作区直接使用 `trellis update`，无需 `--migrate`。此限制不影响 1.0.0 及后续版本的程序升级。
 
 先在暂停同步的私有副本上演练。确认所有设备都支持工作区格式 `1`。
 

@@ -43,7 +43,10 @@ with tempfile.TemporaryDirectory() as tmp:
     assert workflow.read_text() == meta["workflow"] == "pstack-ste@1.3.1"
     assert json.loads(run("version","--json"))["workspace"]["workflow"] == meta["workflow"]
     receipt = root/".trellis/.template-hashes.json"
-    for previous in ("0.6.17","0.6.18"):
+    before = snapshot()
+    assert "without --migrate" in run("update", "--migrate", "--yes", fail=True)
+    assert snapshot() == before
+    for previous in ("0.6.16", "0.6.17"):
         # Exercise downgrade guards independently of the historical counter.
         version.write_text("999.0.0")
         before = snapshot()
@@ -55,6 +58,11 @@ with tempfile.TemporaryDirectory() as tmp:
         del data["hashes"][".trellis/.workflow-version"]
         receipt.write_text(json.dumps(data))
         before = snapshot()
+        version.write_text("0.6.18")
+        unsupported = snapshot()
+        assert "<= 0.6.17" in run("update", "--yes", "--allow-downgrade", fail=True)
+        assert snapshot() == unsupported
+        version.write_text(previous)
         assert ".workflow-version" in run("update","--dry-run") and snapshot()==before
         run("update","--yes","--no-backup")
         assert workflow.read_text()==meta["workflow"] and version.read_text()==cli

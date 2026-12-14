@@ -384,18 +384,24 @@ impl Bundle {
             .as_deref()
             .and_then(|text| serde_json::from_str::<Value>(text).ok())
             .unwrap_or_default();
-        // The old template counter and the Rust CLI use unrelated version sequences.
-        // Never treat a future CLI with the same number as a legacy workspace.
+        // Early template counters predate the native workflow marker.
         let old_counter = !cfg!(feature = "legacy-fixtures")
-            && matches!(from, "0.6.17" | "0.6.18")
+            && from.starts_with("0.")
             && receipt["__version"] == 2
             && receipt["hashes"].is_object()
             && receipt["hashes"].get(WORKFLOW_VERSION).is_none()
             && !checked(root, WORKFLOW_VERSION)?.try_exists()?
-            && (legacy
-                || read(root, ".trellis/.format-version")?
-                    .is_some_and(|s| receipt["hashes"][".trellis/.format-version"] == hash(&s)));
-        if !old_counter && version(from) > version(to) && !opts.allow_downgrade {
+            && read(root, ".trellis/.format-version")?
+                .is_some_and(|s| receipt["hashes"][".trellis/.format-version"] == hash(&s));
+        if legacy || old_counter {
+            let limit = semver::Version::new(0, 6, 17);
+            if !semver::Version::parse(from).is_ok_and(|v| v.cmp_precedence(&limit).is_le()) {
+                return Err(format!("Legacy migration requires a valid workspace version <= {limit}, found {from:?}. No files written.").into());
+            }
+        } else if opts.migrate && !cfg!(feature = "legacy-fixtures") {
+            return Err("No legacy workspace to migrate. Use trellis update without --migrate for native workspaces.".into());
+        }
+        if version(from) > version(to) && !opts.allow_downgrade {
             return Ok(format!(
                 "Downgrade {from} -> {to} blocked. Use --allow-downgrade. No files written."
             ));

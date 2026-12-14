@@ -1,4 +1,7 @@
 //! Offline upgrades. The trust anchor comes from the operator, never from the package.
+#[cfg(any(windows, target_os = "macos"))]
+pub mod installer;
+
 use crate::project::checked;
 use ed25519_dalek::{Signature, VerifyingKey};
 use semver::Version;
@@ -154,6 +157,14 @@ fn replace(dir: &Path, current: &[u8], next: &[u8], expected: Option<Version>) -
     ))
 }
 
+fn platform() -> Result<&'static str> {
+    match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("windows", "x86_64") => Ok("windows-amd64"),
+        ("macos", "aarch64") => Ok("macos-arm64"),
+        _ => Err("Installation and upgrade support macOS ARM64 and Windows AMD64 only".into()),
+    }
+}
+
 pub fn upgrade(
     package: Option<&Path>,
     key: Option<&str>,
@@ -161,11 +172,7 @@ pub fn upgrade(
     bin_dir: Option<&Path>,
     apply: bool,
 ) -> Result<String> {
-    let platform = match (std::env::consts::OS, std::env::consts::ARCH) {
-        ("windows", "x86_64") => "windows-amd64",
-        ("macos", "aarch64") => "macos-arm64",
-        _ => return Err("Upgrade supports macOS ARM64 and Windows AMD64 only".into()),
-    };
+    let platform = platform()?;
     let running = std::env::current_exe()?;
     let dir = bin_dir
         .unwrap_or(running.parent().ok_or("No executable directory")?)

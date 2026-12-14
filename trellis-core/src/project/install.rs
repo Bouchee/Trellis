@@ -186,10 +186,21 @@ fn managed_block(existing: &str, template: &str) -> Result<String> {
     Ok(result)
 }
 
+fn confirm(key: &str) -> Result<bool> {
+    eprint!("Replace modified {key} with the template? [y/N] ");
+    std::io::stderr().flush()?;
+    let mut answer = String::new();
+    std::io::stdin().read_line(&mut answer)?;
+    Ok(matches!(
+        answer.trim().to_ascii_lowercase().as_str(),
+        "y" | "yes"
+    ))
+}
+
 pub(super) fn apply(
     root: &Path,
     mut files: Files,
-    force: bool,
+    existing: Existing,
     user: Option<&str>,
     replace_spec: bool,
 ) -> Result<usize> {
@@ -223,12 +234,36 @@ pub(super) fn apply(
                 text = format!("{old}{sep}{text}");
             } else if key == VERSION && fs::read_to_string(&path)?.trim() != text.trim() {
                 return Err("Existing version differs; use update instead of init".into());
-            } else if !force || !managed || tracked.get(&key).is_none() {
+            } else if !managed {
                 continue;
-            } else if key == "AGENTS.md" {
-                text = managed_block(&fs::read_to_string(&path)?, &text)?;
-            } else if key.starts_with(".codex/agents/") || key == ".claude/settings.json" {
-                text = update::render(&key, &fs::read_to_string(&path)?, text).0;
+            } else {
+                let current = fs::read(&path)?;
+                let owned = tracked.get(&key).is_some();
+                let force = owned && matches!(existing, Existing::Force);
+                if !force {
+                    if std::str::from_utf8(&current).is_ok_and(|old| hash(old) == hash(&text)) {
+                        continue;
+                    }
+                    if !owned || matches!(existing, Existing::Keep) {
+                        eprintln!("Kept existing file: {key}");
+                        continue;
+                    }
+                }
+                if key == "AGENTS.md" {
+                    match managed_block(std::str::from_utf8(&current)?, &text) {
+                        Ok(merged) => text = merged,
+                        Err(err) if force => return Err(err),
+                        Err(err) => {
+                            eprintln!("Kept {key}: {err}");
+                            continue;
+                        }
+                    }
+                } else if key.starts_with(".codex/agents/") || key == ".claude/settings.json" {
+                    text = update::render(&key, std::str::from_utf8(&current)?, text).0;
+                }
+                if !force && (current == text.as_bytes() || !confirm(&key)?) {
+                    continue;
+                }
             }
         }
         if managed {
