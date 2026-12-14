@@ -74,7 +74,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert not any(shutil.which(x) for x in ["python", "python3", "node", "npm", "cargo", "rustc"])
     root = base / "共享 project"
     root.mkdir()
-    for flags in [("init", "--cursor", "--yes"), ("init", "--windsurf", "--yes"),
+    for flags in [("init", "pi", "unknown"), ("init", "--cursor", "--yes"), ("init", "--windsurf", "--yes"),
                   ("hook", "inject-workflow-state", "--platform", "gemini"),
                   ("context", "--mode", "phase", "--platform", "kiro")]:
         result = subprocess.run([local, *flags], cwd=root, env=env, capture_output=True)
@@ -180,12 +180,49 @@ with tempfile.TemporaryDirectory() as tmp:
     assert not shutil.which("trellis")
     (bindir / "temporarily-disabled").rename(local)
     print("PASS isolated PATH, native CLI, session hooks and device handoff", flush=True)
+    root = base / "positional"
+    root.mkdir()
+    assert "Platforms: codex." in run("init")
+    hooks = root / ".codex/hooks.json"
+    original = hooks.read_bytes()
+    hooks.write_bytes(b'{"custom":true}')
+    assert "Platforms: codex, pi." in run("init", "codex", "pi")
+    assert hooks.read_bytes() == b'{"custom":true}'
+    assert "Platforms: codex, droid, pi." in run("init", "pi", "--droid", "--pi", "--yes")
+    assert hooks.read_bytes() == b'{"custom":true}'
+    if os.name == "posix":
+        import pty
+
+        for answer, expected in [(b"\n", b'{"custom":true}'), (b"y\n", original)]:
+            master, slave = pty.openpty()
+            try:
+                os.write(master, answer)
+                result = subprocess.run([local, "init"], cwd=root, env=env, stdin=slave,
+                                        stderr=slave, stdout=subprocess.PIPE, timeout=10)
+                assert result.returncode == 0 and hooks.read_bytes() == expected
+            finally:
+                os.close(slave)
+                os.close(master)
+        hooks.write_bytes(b'{"custom":true}')
+    run("init", "--codex", "--force")
+    assert hooks.read_bytes() == original
+    root = base / "local"
+    root.mkdir()
+    (root / ".pi").mkdir()
+    settings = root / ".pi/settings.json"
+    settings.write_bytes(b'{"custom":true}')
+    assert "Platforms: pi." in run("init", "pi")
+    assert settings.read_bytes() == b'{"custom":true}'
+    assert not (root / ".codex").exists()
     all_commands = set()
     digests = {}
     for tool in tools:
         root = base / tool
         root.mkdir()
+        assert f"Platforms: {tool}." in run("init", tool, "--user", "alice")
+        before = tree()
         run("init", "--yes", "--user", "alice", "--" + tool)
+        assert tree() == before
         files = inspect_project()
         if tool in ("droid", "pi"):
             assert ".agents/skills/trellis-finish-work/SKILL.md" in files

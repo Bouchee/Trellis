@@ -4,16 +4,20 @@ Download the matching archive from [GitHub Releases](https://github.com/Bouchee/
 
 | Package | Install from the extracted folder | Uninstall |
 | --- | --- | --- |
-| trellis-macos-arm64 | `sh install.sh` | `sh install.sh uninstall` |
-| trellis-windows-amd64 | `pwsh -NoProfile -File .\install.ps1` | `pwsh -NoProfile -File .\install.ps1 -Uninstall` |
+| trellis-macos-arm64 (new signed archive) | `./trellis install` | `./trellis uninstall` |
+| trellis-macos-arm64 (1.0.0 or legacy installer) | `sh install.sh` | `sh install.sh uninstall` |
+| trellis-windows-amd64 (new signed ZIP) | `.\trellis.exe install` | `.\trellis.exe uninstall` |
+| trellis-windows-amd64 (1.0.0 or legacy installer) | `pwsh -NoProfile -File .\install.ps1` | `pwsh -NoProfile -File .\install.ps1 -Uninstall` |
+
+Run these commands from the complete extracted release folder. The native installer checks the manifest signature against the 1.0.0 Ed25519 public key, or an independently verified `--key` for another signer. Verify the archive before running any executable. Existing files require a matching installation receipt. Replacement keeps a rollback copy. On Windows the installer uses Windows PowerShell only to update the user PATH. It does not run a downloaded script or change execution policy.
 
 The installers use ~/.local/bin on macOS and %LOCALAPPDATA%\Trellis\bin on Windows. Set TRELLIS_BIN_DIR to an absolute directory to manage PATH yourself. Keep that setting for uninstall. The default macOS install adds ~/.local/bin to .zprofile and leaves that shared search path on uninstall. Restart the terminal and editor. Check `type -a trellis` or `Get-Command trellis -All` and `trellis --version` before using a project. Put the native binary first if an npm shim shadows it. GUI editors must inherit the same PATH.
 
 ## New workspaces
 
-Use `--codex` (default), `--claude`, `--droid` or `--pi`. Combine flags to install multiple integrations. Older host directories are outside the native update set.
+Run `trellis init` for Codex or specify one or more platforms, such as `trellis init codex pi`. Names and flags can be mixed. The supported names are `codex`, `claude`, `droid` and `pi`. Version 1.0.0 requires the older flag syntax and `--yes`. Older host directories are outside the native update set.
 
-Run `trellis init --codex --yes --user alice` in a new directory. Run `trellis context --mode default` and `trellis update --dry-run` to inspect it. Use `trellis update --yes` to apply non-conflicting changes. Add `--no-backup` to omit a persistent backup for ordinary updates. Migrations still require recovery data. Back up edited files before choosing a conflict policy. Legacy Python workspaces require a separate migration. Keep the old launcher available for those projects.
+Use `--yes` or `--skip-existing` for unattended initialization. Modified managed files are kept unless you explicitly approve replacement or use `--force`. Files outside Trellis ownership stay in place. Run `trellis context --mode default` and `trellis update --dry-run` to inspect it. Use `trellis update --yes` to apply non-conflicting changes. Add `--no-backup` to omit a persistent backup for ordinary updates. Migrations still require recovery data. Back up edited files before choosing a conflict policy. Legacy Python workspaces require a separate migration. Keep the old launcher available for those projects.
 
 Install the CLI on each device. New native projects keep identity, sessions, tickets and channels outside the checkout. Run `trellis local-state` to see the active directory. It is keyed by canonical checkout path under %LOCALAPPDATA%/Trellis/runtime, ~/Library/Application Support/Trellis/runtime or $XDG_STATE_HOME/trellis/runtime (default ~/.local/state/trellis/runtime). TRELLIS_STATE_HOME overrides the parent directory. Moving a checkout changes its key.
 
@@ -28,7 +32,7 @@ Use `trellis --version` for the program and `trellis version --json` for all thr
 - .trellis/.format-version is an integer schema marker. A missing marker is allowed for older projects. Unknown formats block writes even with --force. A native update can add the marker to a pre-marker native project.
 - .trellis/.version records the CLI version that last initialized or updated the workspace. A CLI installation alone leaves existing projects untouched.
 - .trellis/.workflow-version records the workflow source and version, currently pstack-ste@1.3.1. Custom registry workflows use custom:ID.
-- The old 0.6.17 and 0.6.18 template counters can transition with a matching workspace receipt. Once migrated, use the new CLI for updates on every device. Old clients can misinterpret Rust versions as historical template releases and replay migrations.
+- Legacy migration accepts workspace versions up to and including 0.6.17. Script and receipt checks still apply. Native workspaces use `trellis update` without `--migrate`. Once migrated, use the new CLI for updates on every device. Old clients can misinterpret Rust versions as historical template releases and replay migrations.
 - Rust release tags use rust-v followed by the exact Cargo version. Only macOS ARM64 and Windows AMD64 artifacts are built. The Rust branch has no npm publishing workflow. Check the default branch separately before publishing a GitHub Release.
 
 ### Release procedure

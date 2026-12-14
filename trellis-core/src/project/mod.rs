@@ -29,9 +29,16 @@ const BOOT: &str = ".trellis/tasks/00-bootstrap-guidelines";
 type Files = BTreeMap<String, (String, bool)>;
 
 pub struct Bundle(Value);
+
+pub enum Existing {
+    Keep,
+    Ask,
+    Force,
+}
+
 pub struct Init<'a> {
     pub user: Option<String>,
-    pub force: bool,
+    pub existing: Existing,
     pub selected: Vec<&'a str>,
     pub monorepo: Option<bool>,
     pub sources: Sources,
@@ -110,6 +117,25 @@ impl Bundle {
             .map(String::as_str)
             .collect())
     }
+    pub fn configured_platforms(&self, root: &Path) -> Result<Vec<&str>> {
+        let tracked = install::hashes(root)?;
+        let mut configured = Vec::new();
+        for name in self.platforms()? {
+            let paths = self.host()["platforms"][name]
+                .as_object()
+                .ok_or("Missing platform templates")?;
+            // Shared skills alone do not identify a host.
+            if paths.keys().any(|path| {
+                !path.starts_with(".agents/")
+                    && tracked.get(path).is_some()
+                    && root.join(path).is_file()
+            }) {
+                configured.push(name);
+            }
+        }
+        Ok(configured)
+    }
+
     fn expand(&self, entries: &Value) -> Result<Files> {
         let mut files = Files::new();
         for (path, item) in entries.as_object().ok_or("Unknown template set")? {
@@ -314,6 +340,6 @@ impl Bundle {
         self.onboarding(root, &mut files, user.as_deref())?;
         options
             .sources
-            .install(root, files, options.force, user.as_deref())
+            .install(root, files, options.existing, user.as_deref())
     }
 }

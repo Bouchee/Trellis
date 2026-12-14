@@ -47,6 +47,60 @@ with tempfile.TemporaryDirectory() as tmp:
             assert archive.getmember(name).mode == 0o755
     for n in ("manifest.json","manifest.sig"):
         (folder/n).write_bytes(files[n])
+    def test_install():
+        target = base.resolve() / "临时 bin"
+        live = target / name
+        receipt = target / ".trellis-sha256"
+        env = dict(os.environ, TRELLIS_BIN_DIR=str(target), PATH=str(base))
+        env.pop("TRELLIS_RELEASE_PRIVATE_KEY", None)
+
+        def invoke(*args, ok=True):
+            result = subprocess.run([folder / name, *args], cwd=base, env=env,
+                                    capture_output=True, timeout=30)
+            assert (result.returncode == 0) == ok, (args, result.stderr)
+
+        install_args = ("install", "--key", keys[1])
+        invoke("install", ok=False)  # An arbitrary signing key is not trusted by default.
+        assert not target.exists()
+        (folder / "manifest.sig").write_bytes(b"0" * 128)
+        invoke(*install_args, ok=False)
+        assert not target.exists()
+        (folder / "manifest.sig").write_bytes(files["manifest.sig"])
+        target.mkdir()
+        live.write_bytes(b"unrelated")
+        invoke(*install_args, ok=False)
+        assert live.read_bytes() == b"unrelated"
+        live.unlink()
+        invoke(*install_args)
+        invoke(*install_args)
+        assert live.read_bytes() == files[name]
+        assert receipt.read_text().strip() == manifest["sha256"]
+        live.write_bytes(b"modified")
+        invoke("uninstall", ok=False)
+        invoke(*install_args, ok=False)
+        assert live.read_bytes() == b"modified"
+        receipt.write_text(hashlib.sha256(live.read_bytes()).hexdigest())
+        invoke(*install_args)
+        assert live.read_bytes() == files[name]
+        invoke("uninstall")
+        assert not live.exists() and not receipt.exists()
+        if platform == "macos-arm64":
+            home = base.resolve() / "home"
+            home.mkdir()
+            profile = home / ".zprofile"
+            profile.write_text("export OTHER=keep")
+            env.pop("TRELLIS_BIN_DIR")
+            env["HOME"] = str(home)
+            invoke(*install_args)
+            invoke(*install_args)
+            assert (home / ".local/bin/trellis").read_bytes() == files[name]
+            assert profile.read_text() == 'export OTHER=keep\nexport PATH="$HOME/.local/bin:$PATH"\n'
+            invoke("uninstall")
+            assert not (home / ".local/bin/trellis").exists()
+            assert profile.read_text().count(".local/bin") == 1
+        print("PASS", platform, "signed CLI install, ownership, replacement and uninstall")
+
+    test_install()
     exe = base/name
     shutil.copy2(folder/name,exe)
     (base/".trellis-sha256").write_text(hashlib.sha256(exe.read_bytes()).hexdigest())

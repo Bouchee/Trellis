@@ -12,24 +12,39 @@ Choose the archive for your machine from a trusted [release](https://github.com/
 
 | Platform | Install | Default directory |
 | --- | --- | --- |
-| macOS ARM64 | `sh install.sh` | `~/.local/bin` |
-| Windows AMD64 | `pwsh -NoProfile -File .\install.ps1` | `%LOCALAPPDATA%\Trellis\bin` |
+| macOS ARM64 | `./trellis install` | `~/.local/bin` |
+| Windows AMD64 | `.\trellis.exe install` | `%LOCALAPPDATA%\Trellis\bin` |
 
-Restart your terminal and editor. Run `trellis --version` to check for `1.0.0`. If an older npm launcher takes precedence, inspect `type -a trellis` on macOS or `Get-Command trellis -All` on Windows. Put the native directory first on both the terminal and editor PATH.
+Use these commands with signed packages that include the new `install` subcommand. From the fully extracted folder, the installer verifies the signed manifest and executable digest and updates your user PATH. To uninstall, run `./trellis uninstall` (macOS) or `.\trellis.exe uninstall` (Windows) from the extracted folder.
+
+**Released 1.0.0** still uses `sh install.sh` on macOS or `pwsh -NoProfile -File .\install.ps1` on Windows. The Windows script requires a compatible execution policy.
+
+Restart your terminal and editor. Run `trellis --version` and check that the version matches your download. If an older npm launcher takes precedence, inspect `type -a trellis` on macOS or `Get-Command trellis -All` on Windows. Put the native directory first on both the terminal and editor PATH.
 
 To build from source, run `cargo build --locked --release` at the repository root. Install the resulting `target/release/trellis-rs` as `trellis` on PATH so hooks can find it. On Windows, keep the `.exe` extension.
 
 ## Start a new project
 
-If the project already contains `.trellis/`, skip to [existing projects](#existing-projects). Otherwise, run these commands at the project root. Replace `alice` with your developer name. This example uses Codex. Supported hosts are Codex (`--codex`, default), Claude Code (`--claude`), Factory Droid (`--droid`), and Pi (`--pi`). Combine flags to enable multiple hosts.
+Run one of these commands at the root of a new project. Codex is the default.
 
 ```sh
-trellis init --codex --yes --user alice
+trellis init
+trellis init pi
+trellis init claude
+trellis init droid
+trellis init codex pi
+```
+
+These examples use the current source. **Released 1.0.0** requires `trellis init --yes` or `trellis init --pi --yes`. Current builds also accept a mix of platform names and flags. Repeating init keeps existing integrations. Interactive terminals ask before replacing modified managed files. Press Enter or use `--yes` to keep local files.
+
+To set the developer, append `--user alice` to the init command and replace `alice` with your name. Then check the project.
+
+```sh
 trellis context --mode default
 trellis task list
 ```
 
-Look for the **Bootstrap Guidelines** task. Open the project in Codex and try this prompt.
+If Git or `--user` supplied a developer name, look for the **Bootstrap Guidelines** task. Open the project in Codex and try this prompt.
 
 > Continue Bootstrap Guidelines. Find the test commands in this repository and show me where each one comes from. Ask before adding them to the project specs.
 
@@ -54,6 +69,8 @@ Installing the CLI leaves existing workspaces unchanged. Run `trellis version` i
 Preview the changes with `trellis update --dry-run`. Review local edits before running `trellis update --yes` to apply non-conflicting changes.
 
 ### Migrate a legacy Python workspace
+
+Legacy migration requires a valid `.trellis/.version` of **0.6.17 or earlier** and verified scripts and template receipts. For native workspaces use `trellis update` without `--migrate`. The limit does not apply to CLI upgrades from 1.0.0 or later.
 
 First rehearse on a private copy with synchronization paused. Check that every device supports workspace format `1`.
 

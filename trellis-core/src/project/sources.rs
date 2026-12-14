@@ -248,7 +248,7 @@ impl Sources {
         &self,
         root: &Path,
         mut files: Files,
-        force: bool,
+        existing: Existing,
         user: Option<&str>,
     ) -> Result<usize> {
         let remote = self.template.is_some() || self.registry.is_some();
@@ -316,7 +316,7 @@ impl Sources {
             }
         }
         if !replace {
-            return install::apply(root, files, force, user, false);
+            return install::apply(root, files, existing, user, false);
         }
         if !spec.is_dir() {
             return Err("Expected spec directory".into());
@@ -327,7 +327,7 @@ impl Sources {
             .keep();
         let original = backup.join("spec");
         fs::rename(&spec, &original)?;
-        match install::apply(root, files, force, user, true) {
+        match install::apply(root, files, existing, user, true) {
             Ok(count) => {
                 println!("Original specs: {}", original.display());
                 Ok(count)

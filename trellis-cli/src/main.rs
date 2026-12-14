@@ -1,7 +1,11 @@
 mod local;
 use clap::{Args, Parser, Subcommand};
 use serde_json::json;
-use std::{env, io::Write, process::Command};
+use std::{
+    env,
+    io::{IsTerminal, Write},
+    process::Command,
+};
 
 #[derive(Parser)]
 #[command(name = "trellis", version, about = "Trellis native workspace CLI")]
@@ -12,6 +16,16 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Action {
+    /// Install from an extracted, signed release archive for the current user.
+    #[cfg(any(windows, target_os = "macos"))]
+    Install {
+        /// Independently trusted Ed25519 public key (defaults to the official release key).
+        #[arg(long)]
+        key: Option<String>,
+    },
+    /// Remove the current user's installation from a separate extracted archive.
+    #[cfg(any(windows, target_os = "macos"))]
+    Uninstall,
     /// Check an offline signed update or rollback copy. Pass --yes to install.
     Upgrade {
         #[arg(long)]
@@ -85,6 +99,7 @@ enum Action {
         skip_all: bool,
         #[arg(short = 'n', long)]
         create_new: bool,
+        /// Migrate a legacy workspace from version 0.6.17 or earlier.
         #[arg(long)]
         migrate: bool,
         #[arg(long)]
@@ -92,12 +107,18 @@ enum Action {
     },
     /// Initialize a project with the bundled Trellis templates.
     Init {
+        /// Platforms to add (default: codex). May be combined with --pi, --codex, etc.
+        #[arg(value_name = "PLATFORM", value_parser = trellis_core::project::PLATFORMS)]
+        hosts: Vec<String>,
+        /// Keep existing files without prompting.
         #[arg(short, long)]
         yes: bool,
         #[arg(short, long)]
         user: Option<String>,
+        /// Replace existing Trellis-managed files without prompting.
         #[arg(short, long, conflicts_with = "skip_existing")]
         force: bool,
+        /// Skip existing files without prompting.
         #[arg(short, long)]
         skip_existing: bool,
         #[arg(long, conflicts_with = "no_monorepo")]
@@ -296,7 +317,7 @@ enum SessionCommand {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     use clap::{CommandFactory, FromArgMatches};
-    use trellis_core::project::{Bundle, Init};
+    use trellis_core::project::{Bundle, Existing, Init};
     let cwd = env::current_dir()?;
     let cli = if env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("init")) {
         let bundle = Bundle::load()?;
@@ -314,6 +335,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let matches = app.get_matches();
         let args = matches.subcommand_matches("init").ok_or("Expected init")?;
         let Action::Init {
+            hosts,
             yes,
             user,
             force,
@@ -331,14 +353,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         else {
             unreachable!()
         };
-        if !yes && !force && !skip_existing {
-            return Err(
-                "Use --yes, --skip-existing or --force for non-interactive initialization".into(),
-            );
-        }
         let selected = platforms
             .into_iter()
-            .filter(|flag| args.get_flag(flag))
+            .filter(|flag| args.get_flag(flag) || hosts.iter().any(|host| host == flag))
             .collect();
         let mode = if monorepo {
             Some(true)
@@ -351,7 +368,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             &cwd,
             Init {
                 user,
-                force,
+                existing: if force {
+                    Existing::Force
+                } else if yes
+                    || skip_existing
+                    || !std::io::stdin().is_terminal()
+                    || !std::io::stderr().is_terminal()
+                {
+                    Existing::Keep
+                } else {
+                    Existing::Ask
+                },
                 selected,
                 monorepo: mode,
                 sources: trellis_core::project::Sources {
@@ -365,11 +392,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 },
             },
         )?;
-        println!("Initialized Trellis. Tracking {count} template files.");
+        let configured = bundle.configured_platforms(&cwd)?;
+        println!(
+            "Initialized Trellis. Platforms: {}. Tracking {count} template files.",
+            configured.join(", ")
+        );
         return Ok(());
     } else {
         Cli::parse()
     };
+    #[cfg(any(windows, target_os = "macos"))]
+    match &cli.command {
+        Action::Install { key } => {
+            return trellis_core::upgrade::installer::install(key.as_deref())
+        }
+        Action::Uninstall => return trellis_core::upgrade::installer::uninstall(),
+        _ => {}
+    }
     if let Action::Upgrade {
         package,
         key,
@@ -518,6 +557,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("{}", Bundle::load()?.migration_check(root)?);
             return Ok(());
         }
+        #[cfg(any(windows, target_os = "macos"))]
+        Action::Install { .. } | Action::Uninstall => unreachable!(),
         Action::Upgrade { .. }
         | Action::Version { .. }
         | Action::Init { .. }

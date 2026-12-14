@@ -35,6 +35,24 @@ with tempfile.TemporaryDirectory() as tmp:
     isolated.mkdir()
     env["PATH"] = str(isolated)
     meta = root / ".trellis"
+    version = meta / ".version"
+    original_version = version.read_bytes()
+    assert original_version.strip() == b"0.6.17"
+    for value in ("0.6.18-beta.1", "0.6.18", "1.0.0", "invalid", "", None):
+        if value is None:
+            version.unlink()
+        else:
+            version.write_text(value)
+        before = state()
+        for mode in ("--dry-run", "--yes"):
+            assert "<= 0.6.17" in run(exe, "update", "--migrate", mode, fail=True)
+        assert before == state() and not list(meta.glob(".backup-*"))
+    for value in ("0.6.9", "0.6.17-beta.1", "0.6.17+build.1"):
+        version.write_text(value)
+        before = state()
+        run(exe, "update", "--migrate", "--dry-run")
+        assert before == state()
+    version.write_bytes(original_version)
     custom = meta / "scripts/mine.py"
     custom.write_text("local")
     hook = root / ".codex/hooks/session-start.py"
