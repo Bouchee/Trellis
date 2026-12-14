@@ -1,128 +1,77 @@
 # Trellis Rust
 
-<p align="center">
-<strong>An out-of-the-box engineering framework for AI coding.</strong><br/>
-<sub>Trellis stores project specs, task plans, and session records in the repository so they can be reused on later tasks and sessions.</sub>
-</p>
+[简体中文](README_CN.md) · [RC notes](crates/trellis-cli/distribution/notes/rust-v1.0.0-rc.1.md) · [CLI guide](crates/trellis-cli/README.md)
 
-<p align="center">
-<a href="./README_CN.md">简体中文</a> •
-<a href="https://docs.trytrellis.app/">Upstream Docs</a> •
-<a href="#quick-start">Quick Start</a> •
-<a href="https://docs.trytrellis.app/advanced/multi-platform">Supported Platforms</a> •
-<a href="https://docs.trytrellis.app/start/real-world-scenarios">Use Cases</a>
-</p>
+Trellis keeps the context for AI coding tasks in your repository. When you resume a task in a new session, the agent can read the agreed scope, project conventions, and previous checks.
 
-## What's in this fork
+This Rust fork of [Trellis](https://github.com/mindfold-ai/Trellis) ships a native CLI. The **1.0.0-rc.1** binaries run core commands and managed hooks without Node.js, Python, or a Rust toolchain. Git operations still require Git.
 
-- **Poteto planning.** Ask for `prototype` to compare feasible approaches in isolated directories. Ask for `feature` to plan data, interfaces, and parallel work for a complex change. A workflow with selection rules can also choose either method. Trellis records the selection in the task plan and restores it on resume. [Playbooks](packages/cli/src/templates/common/bundled-skills/trellis-poteto-mode/SKILL.md)
-- **Resume an existing task.** Give Trellis the task ID in a new session. For an `in_progress` task, `trellis task bind` attaches it to the session without replaying `after_start` hooks. [Resume behavior](packages/cli/src/templates/common/commands/continue.md)
-- **Keep reviewed plans focused.** A status reply keeps the existing PRD and review. A scoped revision updates only affected clauses and references. Material changes require fresh approval. Ask Trellis to consolidate several rounds of planning to remove obsolete drafts and keep valid exceptions, evidence, and open decisions. [Planning rules](packages/cli/src/templates/common/skills/brainstorm.md)
+## Install the CLI
 
-## Quick Start
+Choose the archive for your machine from a trusted [release](https://github.com/Bouchee/Trellis/releases). For a signed release, verify `SHA256SUMS.sig` with an independently trusted Ed25519 key. Match the archive digest against `SHA256SUMS`. Extract the entire archive and run the installer from that directory.
 
-Install the [native preview](crates/trellis-cli/README.md) for macOS ARM64 or Windows AMD64. For source builds use `cargo build --locked --release`. The source executable is named trellis-rs. Put it on PATH as trellis for hooks.
+| Platform | Install | Default directory |
+| --- | --- | --- |
+| macOS ARM64 | `sh install.sh` | `~/.local/bin` |
+| Windows AMD64 | `pwsh -NoProfile -File .\install.ps1` | `%LOCALAPPDATA%\Trellis\bin` |
+
+Restart your terminal and editor. Run `trellis --version` to check for `1.0.0-rc.1`. If an older npm launcher takes precedence, inspect `type -a trellis` on macOS or `Get-Command trellis -All` on Windows. Put the native directory first on both the terminal and editor PATH.
+
+To build from source, run `cargo build --locked --release` at the repository root. Install the resulting `target/release/trellis-rs` as `trellis` on PATH so hooks can find it. On Windows, keep the `.exe` extension.
+
+## Start a new project
+
+If the project already contains `.trellis/`, skip to [existing projects](#existing-projects). Otherwise, run these commands at the project root. Replace `alice` with your developer name. This example uses Codex. Run `trellis init --help` for other hosts.
 
 ```sh
-trellis version --json
-trellis init --codex --pi --droid --yes --user your-name
+trellis init --codex --yes --user alice
+trellis context --mode default
+trellis task list
 ```
 
-Use init only in a new project. Rehearse legacy upgrades on a private copy with `trellis update --migrate --dry-run`. See the [migration and recovery instructions](crates/trellis-cli/README.md#legacy-migration-rehearsal).
+Look for the **Bootstrap Guidelines** task. Open the project in Codex and try this prompt.
 
-## Why Trellis?
+> Continue Bootstrap Guidelines. Find the test commands in this repository and show me where each one comes from. Ask before adding them to the project specs.
 
-| Capability | What it changes |
+## Continue work across sessions
+
+| Question | Where to look |
 | --- | --- |
-| **Project specs** | Store project conventions in `.trellis/spec/` and provide relevant context for each task. |
-| **Task-centered workflow** | Keep PRDs, implementation context, review context, and task status in `.trellis/tasks/` so AI work stays structured. |
-| **Project memory** | Journals in `.trellis/workspace/` preserve what happened last time, so each new session starts with real context. |
-| **Team-shared standards** | Specs live in the repo, so one person's hard-won workflow or rule can benefit the whole team. |
-| **Multi-platform setup** | Bring the same Trellis structure to 22 AI coding platforms instead of rebuilding your workflow per tool. |
+| Which conventions apply? | `.trellis/spec/` contains project rules and examples. |
+| What did we agree to build? | Each task in `.trellis/tasks/` has a status and can include a `prd.md` with acceptance criteria. |
+| What was checked last time? | `.trellis/workspace/` contains developer journals. |
 
-## Workflow
+For example, when adding CSV export, record the column order and encoding in the task plan. After implementation, record which files you tested. In a new session, run `trellis task list` and give the agent the task path. For an `in_progress` task, `trellis task bind TASK_PATH` attaches it to the session without repeating start hooks.
 
-1. **Plan.** Use `trellis-brainstorm` to clarify requirements and write `prd.md`. Complex tasks also need a design and implementation plan. Approve the reviewed plan explicitly before implementation.
-2. **Execute.** Implement and verify the approved plan. Follow the active workflow for inline work or sub-agent dispatch. In dispatch mode, provide context through `implement.jsonl` and `check.jsonl`.
-3. **Finish.** Update any affected project specs and commit the task changes after verification. Use your host's finish-work entry to archive the completed task and record the session. To resume unfinished work, give Trellis the task ID in the new session.
+For larger changes, use the [Poteto playbooks](packages/cli/src/templates/common/bundled-skills/trellis-poteto-mode/SKILL.md). Choose `prototype` to compare approaches in isolated directories or `feature` to plan interfaces and parallel work.
 
-[Workflow template](packages/cli/src/templates/trellis/workflow.md) · [Finish-work steps](packages/cli/src/templates/common/commands/finish-work.md)
+## Existing projects
 
-## Resources
+Installing the CLI leaves existing workspaces unchanged. Run `trellis version` in each project to inspect the CLI, workspace format, and workflow.
 
-| Need                            | Link                                                                           |
-| ------------------------------- | ------------------------------------------------------------------------------ |
-| Install upstream Trellis        | [Upstream Quick Start](https://docs.trytrellis.app/start/install-and-first-task) |
-| Understand platform differences | [Supported Platforms](https://docs.trytrellis.app/advanced/multi-platform)     |
-| See the workflow in practice    | [Real-World Scenarios](https://docs.trytrellis.app/start/real-world-scenarios) |
-| Start from spec templates       | [Spec Templates](https://docs.trytrellis.app/templates/specs-index)            |
-| Track upstream releases         | [Changelog](https://docs.trytrellis.app/changelog)                             |
+### Update a native workspace
 
-## FAQ
+Preview the changes with `trellis update --dry-run`. Review local edits before running `trellis update --yes` to apply non-conflicting changes.
 
-<details>
-<summary><strong>How is Trellis different from <code>CLAUDE.md</code>, <code>AGENTS.md</code>, or <code>.cursorrules</code>?</strong></summary>
+### Migrate a legacy Python workspace
 
-Those files are useful entry points, but they tend to become monolithic. Trellis adds scoped specs, task PRDs, workflow gates, workspace memory, and platform-aware generated files around them.
+First rehearse on a private copy with synchronization paused. Check that every device supports workspace format `1`.
 
-</details>
+```sh
+trellis migration-check
+trellis update --migrate --dry-run
+```
 
-<details>
-<summary><strong>Is Trellis only for Claude Code?</strong></summary>
+The first command inventories legacy scripts. The preview also covers host hooks and templates. If migration is blocked, review each flagged file and preserve custom settings before retrying. After a successful rehearsal, repeat the checks in the original project. Apply the reviewed changes there.
 
-No. Trellis is a project layer that works across multiple coding agents and IDEs.
+```sh
+trellis update --migrate --yes
+trellis version
+trellis update --dry-run
+```
 
-</details>
+Check for `"legacy_python":false` in the workspace report and zero pending migrations in the preview. Use the native CLI on every device from then on.
 
-<details>
-<summary><strong>Is Trellis for solo developers or teams?</strong></summary>
+Migration requires recovery data. Keep the backup directory private and save the printed SHA-256 separately. See [recovery instructions](crates/trellis-cli/README.md#legacy-migration-rehearsal). Run `trellis local-state` to locate device settings. [Importing identity and sessions](crates/trellis-cli/README.md#new-workspaces) is a separate step.
 
-Both. Solo developers use it for memory and repeatable workflow. Teams get the larger benefit: shared standards, task boundaries, reviewable context, and platform portability.
-
-</details>
-
-<details>
-<summary><strong>Do I have to write every spec file manually?</strong></summary>
-
-No. Many teams start by letting AI draft specs from existing code and then tighten the important parts by hand. Trellis works best when you keep the high-signal rules explicit and versioned.
-
-</details>
-
-<details>
-<summary><strong>Can teams use this without constant conflicts?</strong></summary>
-
-Yes. Personal workspace journals stay separate per developer, while shared specs and tasks stay in the repo where they can be reviewed and improved like any other project artifact.
-
-</details>
-
-<details>
-<summary><strong>Can I temporarily compare a project with and without Trellis?</strong></summary>
-
-Yes. `trellis ablate` temporarily removes all supported project-owned Trellis
-surfaces after creating a verified recovery transaction outside the project.
-Start a fresh agent session for the comparison, then run `trellis restore` to
-recover the exact prior state. Use `--dry-run` to preview either operation.
-The private recovery transaction includes exact `.trellis` task, spec, and
-workspace bytes, which may contain user-authored sensitive text, and is kept
-until restore verifies successfully.
-
-This is different from `trellis uninstall` (permanent removal) and
-`TRELLIS_HOOKS=0` (hooks only). Ablation does not launch agents, manage
-worktrees, hide Git changes, or remove the global CLI, channel logs, or host
-transcripts. If a managed path changes while ablated, restore refuses all
-writes until the conflict is resolved.
-
-</details>
-
-## Upstream Community
-
-- [Official Docs](https://docs.trytrellis.app/)
-- [GitHub Issues](https://github.com/mindfold-ai/Trellis/issues)
-- [Discord](https://discord.com/invite/tWcCZ3aRHc)
-- [Tech Blog](https://docs.trytrellis.app/blog)
-
-<p align="center">
-<a href="https://github.com/mindfold-ai/Trellis">Official Repository</a> •
-<a href="./LICENSE">AGPL-3.0 License</a> •
-Built by <a href="https://github.com/mindfold-ai">Mindfold</a>
-</p>
+[Upstream project](https://github.com/mindfold-ai/Trellis) · [AGPL-3.0](LICENSE)
