@@ -24,10 +24,10 @@ body:
     validations:
       required: true
   - type: input
-    id: node-version
+    id: workspace-version
     attributes:
-      label: Node.js Version
-      description: Output of `node --version`
+      label: Workspace and Workflow Versions
+      description: Output of `trellis version` in the affected workspace
   - type: dropdown
     id: os
     attributes:

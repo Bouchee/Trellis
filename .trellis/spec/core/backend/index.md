@@ -1,4 +1,10 @@
-# Core Backend Guidelines
+# Rust development
+
+Use `crates/trellis-core/src` for workspace operations. Follow the [asset guide](../../../../crates/trellis-core/assets/README.md) when changing templates or migration data.
+
+The following TypeScript guidelines describe the previous implementation. Use them only for historical comparisons.
+
+# Legacy Core Backend Guidelines
 
 These guidelines apply to `packages/core`.
 

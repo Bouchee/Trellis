@@ -1,4 +1,4 @@
-"""Exercise the installed binary in isolated directories. Pass --compare for Node parity."""
+"""Exercise the installed binary in isolated directories. Pass --compare PATH for reference parity."""
 import argparse
 import difflib
 import gzip
@@ -11,11 +11,10 @@ import tempfile
 
 parser = argparse.ArgumentParser()
 parser.add_argument("binary", type=Path)
-parser.add_argument("--compare", action="store_true")
+parser.add_argument("--compare", type=Path, help="Independent reference executable")
 args = parser.parse_args()
 native = [args.binary.resolve()]
 repo = Path(__file__).resolve().parents[3]
-node = ["node", repo / "packages/cli/bin/trellis.js"]
 bundle = json.loads(gzip.decompress((repo / "crates/trellis-core/assets/legacy-templates.json.gz").read_bytes()))
 platforms = list(bundle["python3"]["platforms"])
 env = {k: v for k, v in os.environ.items() if not k.startswith(("TRELLIS_", "GIT_"))}
@@ -85,9 +84,9 @@ def scenario(base, kind, flags):
         assert hashlib.sha256(raw).hexdigest() == digest, path
     initial = snapshot(root)
     if args.compare:
-        ref = base / "TypeScript"
+        ref = base / "reference"
         seed(ref, kind)
-        run(node, ref, *options)
+        run([args.compare.resolve()], ref, *options)
         compare(snapshot(ref), initial)
     run(native, root, *options)
     compare(initial, snapshot(root))

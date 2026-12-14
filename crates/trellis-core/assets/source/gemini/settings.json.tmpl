@@ -1,0 +1,40 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "trellis hook session-start --platform gemini",
+            "timeout": 30000
+          }
+        ]
+      }
+    ],
+    "BeforeAgent": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "trellis hook inject-workflow-state --platform gemini",
+            "timeout": 15000
+          }
+        ]
+      }
+    ],
+    "BeforeTool": [
+      {
+        "matcher": "run_shell_command|ShellTool",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "trellis hook inject-shell-session-context --platform gemini",
+            "timeout": 5000
+          }
+        ]
+      }
+    ]
+  }
+}

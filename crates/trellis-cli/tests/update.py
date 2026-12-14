@@ -11,10 +11,9 @@ import tempfile
 
 parser = argparse.ArgumentParser()
 parser.add_argument("binary", type=Path)
-parser.add_argument("--compare", action="store_true")
+parser.add_argument("--compare", type=Path, help="Independent reference executable")
 args = parser.parse_args()
 binary = args.binary.resolve()
-cli = Path(__file__).resolve().parents[3] / "packages/cli/bin/trellis.js"
 env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "TRELLIS_"))}
 env.update(CI="true", NO_COLOR="1", GIT_OPTIONAL_LOCKS="0", GIT_CONFIG_GLOBAL=os.devnull,
            GIT_CONFIG_NOSYSTEM="1", TRELLIS_PYTHON_CMD="python" if os.name == "nt" else "python3")
@@ -46,11 +45,8 @@ def preview(root, *flags, ok=True, compare=False):
     if compare and args.compare:
         with tempfile.TemporaryDirectory() as tmp:
             clone = shutil.copytree(root, Path(tmp) / "project")
-            stub = Path(tmp) / "offline.cjs"
-            stub.write_text("global.fetch = async () => ({ok:false});")
-            original = run(clone, "node", "--require", stub, cli, "update", "--dry-run", *flags)
-            keys = {"+": "new", "↑": "auto", "?": "modified", "✕": "deleted"}
-            expected = {(keys[k], p) for k, p in re.findall(r"^    ([+↑?✕]) (.+)$", original, re.M)}
+            original = run(clone, args.compare.resolve(), "update", "--dry-run", *flags)
+            expected = set(re.findall(r"^(new|auto|modified|deleted) (.+?) \[", original, re.M))
             actual = set(re.findall(r"^(new|auto|modified|deleted) (.+?) \[", output, re.M))
             assert actual == expected, (actual ^ expected, original, output)
             assert ("Already up to date!" in original) == ("Already up to date!" in output), (original, output)
@@ -155,4 +151,4 @@ with tempfile.TemporaryDirectory() as tmp:
         (root / "link").rename(base / "scripts")
     assert "Refusing" in preview(root, ok=False)
     assert outside.read_text() == "outside"
-print("Read-only update preview passed", "(Node comparison)" if args.compare else "")
+print("Read-only update preview passed", "(reference comparison)" if args.compare else "")

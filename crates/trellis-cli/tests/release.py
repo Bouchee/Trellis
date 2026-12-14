@@ -22,11 +22,14 @@ platform = manifest["platform"]
 name, installer = rc.TARGETS[platform]
 tag = "rust-v"+rc.VERSION
 commit = manifest["commit"]
-keys = json.loads(subprocess.check_output(["node", "-e", """
-const {privateKey,publicKey}=require("node:crypto").generateKeyPairSync("ed25519");
-console.log(JSON.stringify([privateKey.export({format:"pem",type:"pkcs8"}),
-    Buffer.from(publicKey.export({format:"jwk"}).x,"base64url").toString("hex")]));
-"""]))
+keys = json.loads(subprocess.check_output([rc.SIGNER, "--test-key"]))
+os.environ.pop("TRELLIS_RELEASE_PRIVATE_KEY", None)
+try:
+    rc.signature(b"missing key")
+except ValueError:
+    pass
+else:
+    raise AssertionError("Accepted missing signing key")
 with tempfile.TemporaryDirectory() as tmp:
     base = Path(tmp)
     folder = base/("trellis-"+platform)

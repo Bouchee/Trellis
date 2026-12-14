@@ -1,0 +1,19 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "trellis hook session-start --platform copilot",
+        "timeout": 30
+      }
+    ],
+    "userPromptSubmitted": [
+      {
+        "type": "command",
+        "bash": "trellis hook inject-workflow-state --platform copilot",
+        "powershell": "trellis hook inject-workflow-state --platform copilot",
+        "timeoutSec": 15
+      }
+    ]
+  }
+}

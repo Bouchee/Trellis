@@ -23,7 +23,7 @@ Core commands and managed hooks run without Python or Node. Git operations requi
 
 The Rust CLI roadmap targets 0.1.0 for native initialization and updates, 0.2.0 for distribution and rollback (6.3), 0.3.0 for workspace migration (6.4), 1.0.0-rc.1 for acceptance (6.5), and 1.0.0 for the production switchover. These milestones do not imply published releases.
 
-Use `trellis --version` for the program and `trellis version --json` for all three versions including the installed workspace. Cargo.toml sets the program version for both crates. The native assets/versions.json in trellis-core defines the supported format and pins the built-in workflow to its source commit and original SHA-256. The generated Rust adaptation has its own managed file hash. Regenerate native.mjs outputs when those change.
+Use `trellis --version` for the program and `trellis version --json` for all three versions including the installed workspace. Cargo.toml sets the program version for both crates. The native assets/versions.json in trellis-core defines the supported format and pins the built-in workflow to its source commit and original SHA-256. The generated Rust adaptation has its own managed file hash. Run `cargo run --locked --example assets` after changing template sources or version metadata. See the [asset guide](../trellis-core/assets/README.md).
 
 - .trellis/.format-version is an integer schema marker. A missing marker is allowed for older projects. Unknown formats block writes even with --force. A native update can add the marker to a pre-marker native project.
 - .trellis/.version records the CLI version that last initialized or updated the workspace. A CLI installation alone leaves existing projects untouched.
@@ -32,6 +32,8 @@ Use `trellis --version` for the program and `trellis version --json` for all thr
 - Rust preview tags use rust-v followed by the exact Cargo version. Only macOS ARM64 and Windows AMD64 artifacts are built. The Rust branch has no npm publishing workflow. Check the default branch separately before publishing a GitHub Release.
 
 ### Candidate release procedure
+
+Build the signer with `cargo build --locked --example sign` before running the release or upgrade tests. Use the default Cargo target directory. Supply signing credentials only to the release step.
 
 A manual package run produces unsigned test artifacts. The draft job runs only on a pushed RC tag matching the Cargo version, for example `rust-v1.0.0-rc.1`. Before tagging, review the candidate commit and its matching release notes under `distribution/notes/`. Restrict RC tag creation and protect the GitHub environment `rust-release` with reviewer approval and trusted tag restrictions.
 
@@ -79,4 +81,7 @@ cargo build --locked --features trellis-rs/legacy-fixtures --target-dir target/l
 python3 crates/trellis-cli/tests/migrate_native.py target/debug/trellis-rs target/legacy/debug/trellis-rs
 ```
 
-Node is used for the native asset consistency check and disposable test signatures. No JavaScript workspace installation is needed. Historical TypeScript comparisons, handoff.py and the two legacy bundle exporters require the older workspace. Use a separate checkout of b1ec95f0 for those operations. The files in packages/ remain as reference source.
+Run `cargo run --locked --example assets -- --check` to verify the native bundles.
+The optional comparison tests accept a separate executable. Run `project.py BINARY --compare REFERENCE` for initialization.
+Use `update.py LEGACY --compare REFERENCE` and `handoff.py LEGACY REFERENCE` with two compatible legacy builds.
+The normal test suite uses the frozen legacy fixtures and the shared platform digest.

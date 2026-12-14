@@ -1,4 +1,10 @@
-# Unit Test Guidelines
+# Rust development
+
+Use `cargo test --workspace --locked` for Rust tests. Run the Python integration tests in `crates/trellis-cli/tests` with the binaries specified in `.github/workflows/rust.yml`.
+
+The following TypeScript guidelines describe the previous implementation. Use them only for historical comparisons.
+
+# Legacy Unit Test Guidelines
 
 > Testing conventions and patterns for this project.
 

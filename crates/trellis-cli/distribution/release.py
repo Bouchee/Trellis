@@ -42,8 +42,11 @@ def checked_files(folder, platform, commit):
     return files
 
 
+SIGNER = ROOT / "target/debug/examples" / ("sign.exe" if sys.platform == "win32" else "sign")
+
+
 def signature(data):
-    result = subprocess.run(["node", HERE/"sign.mjs"], input=data, capture_output=True)
+    result = subprocess.run([SIGNER], input=data, capture_output=True)
     if result.returncode or not re.fullmatch(rb"[a-f0-9]{128}", result.stdout):
         raise ValueError("Release signature failed. Check the Ed25519 key and public key pin.")
     return result.stdout

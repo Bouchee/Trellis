@@ -1,0 +1,15 @@
+{
+  "onUserMessage": [
+    {
+      "description": "Prepend Trellis breadcrumb on each user message (UI keeps original typed text)",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "trellis hook write-trellis-context --platform snow user",
+          "timeout": 15000,
+          "enabled": true
+        }
+      ]
+    }
+  ]
+}

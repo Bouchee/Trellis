@@ -74,9 +74,9 @@ max_journal_lines: 2000
 #     git: true
 packages:
   cli:
-    path: packages/cli
+    path: crates/trellis-cli
   core:
-    path: packages/core
+    path: crates/trellis-core
   docs-site:
     path: docs-site
     type: submodule
