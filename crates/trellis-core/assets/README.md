@@ -1,5 +1,7 @@
 # Native resource maintenance
 
+The native registries cover Claude Code, Codex, Factory Droid and Pi. Keep the platform keys in sync with `project::PLATFORMS`. The frozen legacy fixtures retain historical data for migration tests.
+
 The Rust CLI embeds `templates.json.gz` and `update.json.gz`. Normal builds read these files directly.
 Run these commands from the repository root after editing a template.
 

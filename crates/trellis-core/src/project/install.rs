@@ -227,10 +227,7 @@ pub(super) fn apply(
                 continue;
             } else if key == "AGENTS.md" {
                 text = managed_block(&fs::read_to_string(&path)?, &text)?;
-            } else if key.starts_with(".codex/agents/")
-                || key == ".claude/settings.json"
-                || key == ".github/copilot-instructions.md"
-            {
+            } else if key.starts_with(".codex/agents/") || key == ".claude/settings.json" {
                 text = update::render(&key, &fs::read_to_string(&path)?, text).0;
             }
         }

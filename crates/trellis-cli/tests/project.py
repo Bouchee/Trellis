@@ -15,8 +15,8 @@ parser.add_argument("--compare", type=Path, help="Independent reference executab
 args = parser.parse_args()
 native = [args.binary.resolve()]
 repo = Path(__file__).resolve().parents[3]
-bundle = json.loads(gzip.decompress((repo / "crates/trellis-core/assets/legacy-templates.json.gz").read_bytes()))
-platforms = list(bundle["python3"]["platforms"])
+bundle = json.loads(gzip.decompress((repo / "crates/trellis-core/assets/templates.json.gz").read_bytes()))
+platforms = list(bundle["portable"]["platforms"])
 env = {k: v for k, v in os.environ.items() if not k.startswith(("TRELLIS_", "GIT_"))}
 env.update(CI="true", PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1", GIT_CONFIG_GLOBAL=os.devnull,
            GIT_CONFIG_NOSYSTEM="1", TRELLIS_PYTHON_CMD="python" if os.name == "nt" else "python3")
@@ -82,6 +82,9 @@ def scenario(base, kind, flags):
         assert "\\" not in path
         raw = (root / path).read_bytes().replace(b"\r\n", b"\n")
         assert hashlib.sha256(raw).hexdigest() == digest, path
+    if kind == "default" and (root / ".trellis/.format-version").exists():
+        assert (root / ".codex/hooks.json").is_file()
+        assert not any((root / name).exists() for name in (".claude", ".factory", ".pi", ".cursor"))
     initial = snapshot(root)
     if args.compare:
         ref = base / "reference"
@@ -117,7 +120,7 @@ def scenario(base, kind, flags):
 
 for kind, flags in [("empty", ["--codex"]), ("frontend", ["--codex"]),
                     ("backend", ["--codex"]), ("mono", ["--codex", "--monorepo"]),
-                    ("default", []), ("shared", ["--codex", "--cursor"])] + [
+                    ("default", []), ("shared", ["--codex", "--droid"])] + [
                         ("platform", ["--" + key]) for key in platforms if key != "codex"]:
     with tempfile.TemporaryDirectory(prefix="trellis-project-") as tmp:
         scenario(Path(tmp), kind, flags)

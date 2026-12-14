@@ -57,11 +57,10 @@ enum Action {
     },
     /// Read a platform event on stdin and emit its native response.
     Hook {
-        #[arg(value_parser=["session-start","inject-workflow-state","inject-subagent-context","inject-shell-session-context","write-trellis-context","statusline"])]
+        #[arg(value_parser=["session-start","inject-workflow-state","inject-subagent-context","inject-shell-session-context","statusline"])]
         event: String,
-        #[arg(long)]
+        #[arg(long,value_parser=trellis_core::project::PLATFORMS)]
         platform: String,
-        mode: Option<String>,
     },
     /// Optional Linearis integration for TASK_JSON_PATH lifecycle hooks.
     Linear {
@@ -105,8 +104,6 @@ enum Action {
         monorepo: bool,
         #[arg(long)]
         no_monorepo: bool,
-        #[arg(long)]
-        windsurf: bool,
         #[arg(short = 't', long)]
         template: Option<String>,
         #[arg(short = 'r', long)]
@@ -141,7 +138,7 @@ enum Action {
         mode: Option<String>,
         #[arg(long)]
         step: Option<String>,
-        #[arg(long)]
+        #[arg(long,value_parser=trellis_core::project::PLATFORMS)]
         platform: Option<String>,
     },
 }
@@ -323,7 +320,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             skip_existing,
             monorepo,
             no_monorepo,
-            windsurf,
             template,
             registry,
             append,
@@ -342,7 +338,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         let selected = platforms
             .into_iter()
-            .filter(|flag| args.get_flag(flag) || (*flag == "devin" && windsurf))
+            .filter(|flag| args.get_flag(flag))
             .collect();
         let mode = if monorepo {
             Some(true)
@@ -441,12 +437,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("{}", Bundle::load()?.update(&cwd, options, dry_run)?);
         return Ok(());
     }
-    if let Action::Hook {
-        event,
-        platform,
-        mode,
-    } = cli.command
-    {
+    if let Action::Hook { event, platform } = cli.command {
         use std::io::{IsTerminal, Read};
         if env::var("TRELLIS_HOOKS").as_deref() == Ok("0")
             || env::var("TRELLIS_DISABLE_HOOKS").as_deref() == Ok("1")
@@ -493,7 +484,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         let store = trellis_core::lifecycle::Store::open(root)?;
-        if let Some(message) = store.platform_hook(&event, &platform, mode.as_deref(), &payload)? {
+        if let Some(message) = store.platform_hook(&event, &platform, &payload)? {
             println!("{message}")
         }
         return Ok(());

@@ -19,6 +19,8 @@ use std::{
 };
 use unicode_normalization::UnicodeNormalization;
 
+pub const PLATFORMS: [&str; 4] = ["claude", "codex", "droid", "pi"];
+
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const RECEIPT: &str = ".trellis/.template-hashes.json";
 const WORKFLOW_VERSION: &str = ".trellis/.workflow-version";

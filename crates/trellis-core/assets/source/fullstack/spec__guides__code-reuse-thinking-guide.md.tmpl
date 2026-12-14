@@ -152,21 +152,21 @@ of that replay model.
 
 **Example** (`cli_adapter.py`):
 ```python
-# BAD: "gemini" falls through to else, returns "claude"
+# BAD: "droid" falls through to else, returns "claude"
 @property
 def cli_name(self) -> str:
-    if self.platform == "opencode":
-        return "opencode"
+    if self.platform == "codex":
+        return "codex"
     else:
-        return "claude"  # gemini silently gets "claude"!
+        return "claude"  # droid silently gets "claude"!
 
 # GOOD: explicit branch for every platform
 @property
 def cli_name(self) -> str:
-    if self.platform == "opencode":
-        return "opencode"
-    elif self.platform == "gemini":
-        return "gemini"
+    if self.platform == "codex":
+        return "codex"
+    elif self.platform == "droid":
+        return "droid"
     else:
         return "claude"
 ```
