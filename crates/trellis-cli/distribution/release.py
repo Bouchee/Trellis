@@ -1,0 +1,88 @@
+"""Assemble signed RC assets from two package jobs. No tagging or publishing."""
+from hashlib import sha256
+import io
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tarfile
+import tomllib
+import zipfile
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[2]
+VERSION = tomllib.loads((ROOT/"Cargo.toml").read_text("utf8"))["workspace"]["package"]["version"]
+META = json.loads((ROOT/"crates/trellis-core/assets/versions.json").read_bytes())
+TARGETS = {"windows-amd64": ("trellis.exe", "install.ps1"),
+           "macos-arm64": ("trellis", "install.sh")}
+
+
+def checked_files(folder, platform, commit):
+    exe, installer = TARGETS[platform]
+    names = {exe, installer, "manifest.json", "SHA256SUMS", "BUILD.txt"}
+    if {p.name for p in folder.iterdir()} != names:
+        raise ValueError("Unexpected package contents")
+    files = {name: (folder/name).read_bytes() for name in names}
+    digest = sha256(files[exe]).hexdigest()
+    expected = dict(schema=1, version=VERSION, platform=platform, filename=exe,
+                    commit=commit, size=len(files[exe]), sha256=digest,
+                    format=META["format"], workflow=META["workflow"])
+    if json.loads(files["manifest.json"]) != expected:
+        raise ValueError("Package does not match the candidate")
+    if files["SHA256SUMS"] != f"{digest}  {exe}\n".encode():
+        raise ValueError("Invalid checksum file")
+    if files[installer].replace(b"\r\n", b"\n") != (HERE/installer).read_bytes().replace(b"\r\n", b"\n"):
+        raise ValueError("Installer differs from release source")
+    if files["BUILD.txt"].splitlines()[0] != commit.encode():
+        raise ValueError("Unexpected build commit")
+    # Bind the installer and metadata too, without changing the updater's schema.
+    expected["files"] = {k: sha256(v).hexdigest() for k,v in files.items() if k != "manifest.json"}
+    files["manifest.json"] = (json.dumps(expected, sort_keys=True, indent=2)+"\n").encode()
+    return files
+
+
+def signature(data):
+    result = subprocess.run(["node", HERE/"sign.mjs"], input=data, capture_output=True)
+    if result.returncode or not re.fullmatch(rb"[a-f0-9]{128}", result.stdout):
+        raise ValueError("Release signature failed. Check the Ed25519 key and public key pin.")
+    return result.stdout
+
+
+def pack(platform, files):
+    stream = io.BytesIO()
+    if platform == "windows-amd64":
+        with zipfile.ZipFile(stream, "w") as archive:
+            for name, data in sorted(files.items()):
+                archive.writestr(zipfile.ZipInfo(name), data, compress_type=zipfile.ZIP_DEFLATED)
+        return "zip", stream.getvalue()
+    with tarfile.open(fileobj=stream, mode="w:gz") as archive:
+        for name, data in sorted(files.items()):
+            entry = tarfile.TarInfo(name)
+            entry.mode = 0o755 if name in TARGETS[platform] else 0o644
+            entry.size = len(data)
+            archive.addfile(entry, io.BytesIO(data))
+    return "tar.gz", stream.getvalue()
+
+
+def assemble(source, output, tag, commit):
+    if tag != "rust-v"+VERSION or not re.fullmatch(r"\d+\.\d+\.\d+-rc\.[1-9]\d*", VERSION):
+        raise ValueError("Expected matching release candidate tag")
+    if not re.fullmatch("[a-f0-9]{40}",commit):
+        raise ValueError("Invalid source commit")
+    packages = {p: checked_files(source/("trellis-"+p),p,commit) for p in TARGETS}
+    assets = {}
+    for platform, files in packages.items():
+        files["manifest.sig"] = signature(files["manifest.json"])
+        ext, data = pack(platform, files)
+        assets[f"trellis-{VERSION}-{platform}.{ext}"] = data
+    sums = "".join(f"{sha256(v).hexdigest()}  {k}\n" for k,v in sorted(assets.items())).encode()
+    assets["SHA256SUMS"] = sums
+    assets["SHA256SUMS.sig"] = signature(sums)
+    output.mkdir(parents=True,exist_ok=False)
+    for name,data in assets.items():
+        (output/name).write_bytes(data)
+
+
+if __name__ == "__main__":
+    assemble(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], sys.argv[4])

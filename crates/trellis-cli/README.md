@@ -31,6 +31,14 @@ Use `trellis --version` for the program and `trellis version --json` for all thr
 - The old 0.6.17 and 0.6.18 template counters can transition with a matching workspace receipt. Once migrated, use the new CLI for updates on every device. Old clients can misinterpret Rust versions as historical template releases and replay migrations.
 - Rust preview tags use rust-v followed by the exact Cargo version. Only macOS ARM64 and Windows AMD64 artifacts are built. The Rust branch has no npm publishing workflow. Check the default branch separately before publishing a GitHub Release.
 
+### Candidate release procedure
+
+A manual package run produces unsigned test artifacts. The draft job runs only on a pushed RC tag matching the Cargo version, for example `rust-v1.0.0-rc.1`. Before tagging, review the candidate commit and its matching release notes under `distribution/notes/`. Restrict RC tag creation and protect the GitHub environment `rust-release` with reviewer approval and trusted tag restrictions.
+
+Provision the Ed25519 PKCS#8 PEM as environment secret `TRELLIS_RELEASE_PRIVATE_KEY` and the independently confirmed lowercase 32-byte public key hex as environment variable `TRELLIS_RELEASE_PUBLIC_KEY`. Distribute the public key through a separate trusted channel. Do not use fixture keys. The release job checks both package manifests against the tagged commit, verifies the pinned key, signs the manifests and signs the exact archive checksum list. Signatures are lowercase hex. A missing or mismatched key stops the job.
+
+The draft contains a Windows ZIP, macOS tar.gz, SHA256SUMS and SHA256SUMS.sig. Verify the detached signature using the independent key and match the archive digest before running its installer. The draft stays unpublished until reviewed. Production 1.0.0 has no automatic publication trigger.
+
 ## Upgrade and migration previews
 
 The archive includes manifest.json with the executable size and digest, commit, target platform and versions. This describes the build and does not authenticate its publisher. Automatic replacement is not enabled.
@@ -39,7 +47,7 @@ Run `trellis migration-check` to inventory .trellis/scripts without executing sc
 
 ### Offline upgrade
 
-Use an independently verified Ed25519 public key (32 bytes as hex). The offline publisher signs the exact manifest.json bytes and stores the 64-byte signature as hex in manifest.sig. Never take the trusted key from the downloaded archive. Unsigned CI packages cannot be used for this upgrade. The initial installer still assumes a trusted download.
+Use an independently verified Ed25519 public key (32 bytes as hex). The release job signs the exact manifest.json bytes and stores the 64-byte signature as hex in manifest.sig. Never take the trusted key from the downloaded archive. Unsigned CI packages cannot be used for this upgrade. The initial installer still assumes a trusted download.
 
 ```sh
 trellis upgrade --package DIR --key TRUSTED_PUBLIC_KEY_HEX

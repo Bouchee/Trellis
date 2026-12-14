@@ -44,11 +44,13 @@ with tempfile.TemporaryDirectory() as tmp:
     assert json.loads(run("version","--json"))["workspace"]["workflow"] == meta["workflow"]
     receipt = root/".trellis/.template-hashes.json"
     for previous in ("0.6.17","0.6.18"):
-        version.write_text(previous)
+        # Exercise downgrade guards independently of the historical counter.
+        version.write_text("999.0.0")
         before = snapshot()
         assert "blocked" in run("update","--yes") and snapshot()==before
         workflow.unlink()
         assert "blocked" in run("update","--yes")
+        version.write_text(previous)
         data = json.loads(receipt.read_bytes())
         del data["hashes"][".trellis/.workflow-version"]
         receipt.write_text(json.dumps(data))

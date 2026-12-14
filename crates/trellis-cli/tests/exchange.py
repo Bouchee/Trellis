@@ -29,6 +29,7 @@ def shared():
 
 
 with tempfile.TemporaryDirectory() as folder:
+    env["TRELLIS_STATE_HOME"] = str(Path(folder) / "device-state")
     root = Path(folder) / "shared fixture"
     root.mkdir()
     if device == "linux":

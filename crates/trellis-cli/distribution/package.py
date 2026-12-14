@@ -45,7 +45,7 @@ with tempfile.TemporaryDirectory() as tmp:
     folder = Path(tmp) / "user bin"
     folder.mkdir()
     installed = folder / name
-    env = dict(os.environ, TRELLIS_BIN_DIR=str(folder))
+    env = dict(os.environ, TRELLIS_BIN_DIR=str(folder), TRELLIS_STATE_HOME=str(Path(tmp)/"state"))
     command = ["pwsh", "-NoProfile", "-File", script] if windows else ["sh", script]
 
     def invoke(*args, ok=True):
@@ -69,9 +69,13 @@ with tempfile.TemporaryDirectory() as tmp:
     out = subprocess.check_output([installed, "--version"], env=dict(env, PATH=str(folder)), text=True)
     assert out.strip() == "trellis " + manifest["version"]
     assert sha256(installed.read_bytes()).hexdigest() == manifest["sha256"]
+    project = Path(tmp)/"project"
+    project.mkdir()
     subprocess.run([installed, "init", "--codex", "--yes", "--user", "fixture"],
-                   cwd=tmp, env=dict(env, PATH=str(folder)), check=True)
-    assert not (Path(tmp) / ".trellis/scripts").exists()
+                   cwd=project, env=dict(env, PATH=str(folder)), check=True)
+    assert not (project / ".trellis/scripts").exists()
+    assert (project/".trellis/.version").read_text() == info["cli"]
+    assert (project/".trellis/.workflow-version").read_text() == info["workflow"]
     invoke("-Uninstall" if windows else "uninstall")
     assert not installed.exists()
     print("PASS", out.strip(), checksum, name)
