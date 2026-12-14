@@ -2,20 +2,18 @@ name: Trellis Rust
 
 on:
   push:
-    branches: [main, codex/trellis-rs]
+    branches: [main]
     tags: ['rust-v*']
     paths:
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'crates/**'
-      - '.trellis/scripts/**'
       - '.github/workflows/rust.yml'
   pull_request:
     paths:
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'crates/**'
-      - '.trellis/scripts/**'
       - '.github/workflows/rust.yml'
   workflow_dispatch:
     inputs:
@@ -120,6 +118,11 @@ jobs:
       - run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }}
       - run: cargo +stable build --release --locked --target ${{ matrix.target }}
       - run: python crates/trellis-cli/distribution/package.py target/${{ matrix.target }}/release/${{ matrix.executable }} target/dist
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Exercise release signing with an ephemeral test key
+        run: python crates/trellis-cli/tests/release.py target/dist
       - name: Resume Linux task without initializing the workspace
         env:
           PART0: ${{ needs.native.outputs.part0 }}
@@ -136,3 +139,39 @@ jobs:
           name: trellis-${{ matrix.package }}
           path: target/dist/
           if-no-files-found: error
+
+  draft:
+    name: Sign and prepare RC draft
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/rust-v') && contains(github.ref_name, '-rc.')
+    needs: distribution
+    runs-on: ubuntu-latest
+    environment: rust-release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: trellis-*
+          path: target/packages
+      - name: Check both manifests and sign the candidate
+        env:
+          TRELLIS_RELEASE_PRIVATE_KEY: ${{ secrets.TRELLIS_RELEASE_PRIVATE_KEY }}
+          TRELLIS_RELEASE_PUBLIC_KEY: ${{ vars.TRELLIS_RELEASE_PUBLIC_KEY }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python crates/trellis-cli/distribution/release.py target/packages target/signed "$GITHUB_REF_NAME" "$GITHUB_SHA"
+      - name: Create draft only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" target/signed/* --verify-tag --draft --prerelease \
+            --title "Trellis $GITHUB_REF_NAME" --notes-file "crates/trellis-cli/distribution/notes/$GITHUB_REF_NAME.md"

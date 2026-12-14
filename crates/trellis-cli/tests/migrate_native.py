@@ -33,6 +33,10 @@ with tempfile.TemporaryDirectory() as tmp:
     legacy = [Path(sys.argv[2]).resolve()] if len(sys.argv)>2 else ["node","--require",stub,repo/"packages/cli/bin/trellis.js"]
     run(*legacy,"init","--yes","--user","alice",
         "--codex","--cursor","--claude","--with-statusline")
+    # Only the fixture generator may use legacy tools. The native CLI gets an empty PATH.
+    isolated = Path(tmp) / "empty-bin"
+    isolated.mkdir()
+    env["PATH"] = str(isolated)
     meta = root / ".trellis"
     custom = meta / "scripts/mine.py"
     custom.write_text("local")

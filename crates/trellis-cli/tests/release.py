@@ -1,0 +1,135 @@
+"""Test the actual updater against a disposable signing key. Never access production keys."""
+import hashlib
+import importlib.util
+import io
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import zipfile
+
+source = Path(sys.argv[1]).resolve()
+script = Path(__file__).resolve().parents[1]/"distribution/release.py"
+spec = importlib.util.spec_from_file_location("rc_tools", script)
+rc = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(rc)
+manifest = json.loads((source/"manifest.json").read_bytes())
+platform = manifest["platform"]
+name, installer = rc.TARGETS[platform]
+tag = "rust-v"+rc.VERSION
+commit = manifest["commit"]
+keys = json.loads(subprocess.check_output(["node", "-e", """
+const {privateKey,publicKey}=require("node:crypto").generateKeyPairSync("ed25519");
+console.log(JSON.stringify([privateKey.export({format:"pem",type:"pkcs8"}),
+    Buffer.from(publicKey.export({format:"jwk"}).x,"base64url").toString("hex")]));
+"""]))
+with tempfile.TemporaryDirectory() as tmp:
+    base = Path(tmp)
+    folder = base/("trellis-"+platform)
+    shutil.copytree(source,folder)
+    files = rc.checked_files(folder,platform,commit)
+    os.environ["TRELLIS_RELEASE_PRIVATE_KEY"], os.environ["TRELLIS_RELEASE_PUBLIC_KEY"] = keys
+    files["manifest.sig"] = rc.signature(files["manifest.json"])
+    ext, payload = rc.pack(platform,files)
+    if ext == "zip":
+        with zipfile.ZipFile(io.BytesIO(payload)) as archive:
+            assert {n:archive.read(n) for n in archive.namelist()} == files
+    else:
+        with tarfile.open(fileobj=io.BytesIO(payload)) as archive:
+            assert {n:archive.extractfile(n).read() for n in archive.getnames()} == files
+            assert archive.getmember(name).mode == 0o755
+    for n in ("manifest.json","manifest.sig"):
+        (folder/n).write_bytes(files[n])
+    exe = base/name
+    shutil.copy2(folder/name,exe)
+    (base/".trellis-sha256").write_text(hashlib.sha256(exe.read_bytes()).hexdigest())
+    cmd = [exe,"upgrade","--package",folder,"--key",keys[1]]
+    assert "newer: false" in subprocess.check_output(cmd, cwd=base, text=True)
+    if len(sys.argv) == 3:
+        # Rehearse the actual previous binary in a throwaway bin directory.
+        old = Path(sys.argv[2]).resolve()
+        previous = old.read_bytes()
+        pin = hashlib.sha256(previous).hexdigest()
+        install = base/"installed"
+        install.mkdir()
+        live = install/name
+        shutil.copy2(old,live)
+        (install/".trellis-sha256").write_text(pin)
+        helper = base/("upgrade-helper"+old.suffix)
+        shutil.copy2(old,helper)
+        project = base/"shared project"
+        project.mkdir()
+        isolated = dict(os.environ, PATH=str(install), TRELLIS_STATE_HOME=str(base/"state"))
+        for var in ("TRELLIS_RELEASE_PRIVATE_KEY","TRELLIS_RELEASE_PUBLIC_KEY","TRELLIS_DEVELOPER"):
+            isolated.pop(var,None)
+        def run(*args):
+            return subprocess.check_output(args,cwd=project,env=isolated,text=True,encoding="utf8").strip()
+        run(live,"init","--codex","--yes","--user","alice")
+        before = {p:p.read_bytes() for p in project.rglob("*") if p.is_file()}
+        options = [helper,"upgrade","--bin-dir",install]
+        assert pin in run(*options,"--package",folder,"--key",keys[1],"--yes")
+        assert live.read_bytes()==exe.read_bytes()
+        assert run(live,"--version")=="trellis "+rc.VERSION
+        assert {p:p.read_bytes() for p in project.rglob("*") if p.is_file()}==before
+        shutil.copy2(exe,helper)
+        run(*options,"--rollback",pin,"--yes")
+        assert live.read_bytes()==previous
+        assert {p:p.read_bytes() for p in project.rglob("*") if p.is_file()}==before
+        print("PASS",run(live,"--version"),"->",rc.VERSION,"-> byte-identical rollback")
+        run(exe,"update","--yes","--no-backup")
+        assert (project/".trellis/.version").read_text()==rc.VERSION
+        assert run(exe,"developer","get")=="alice"
+        assert "No changes needed" in run(exe,"update","--yes")
+        print("PASS independent workspace update and identity continuity")
+    (folder/"manifest.json").write_bytes(files["manifest.json"]+b" ")
+    assert subprocess.run(cmd,cwd=base,capture_output=True).returncode != 0
+    (folder/"manifest.sig").unlink()
+    shutil.copy2(source/"manifest.json",folder/"manifest.json")
+    (folder/installer).write_bytes(b"tampered")
+    try:
+        rc.checked_files(folder,platform,commit)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Accepted tampered installer")
+    shutil.copy2(source/installer,folder/installer)
+    os.environ["TRELLIS_RELEASE_PUBLIC_KEY"] = "00"*32
+    try:
+        rc.signature(b"wrong public key")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Accepted wrong signing key")
+    os.environ["TRELLIS_RELEASE_PUBLIC_KEY"] = keys[1]
+    if "-rc." in rc.VERSION:
+        # Simulate only the other platform's packaging metadata. Its native tests run separately.
+        other = next(p for p in rc.TARGETS if p != platform)
+        alternate = base/("trellis-"+other)
+        alternate.mkdir()
+        other_name, other_installer = rc.TARGETS[other]
+        shutil.copy2(rc.HERE/other_installer,alternate/other_installer)
+        (alternate/other_name).write_bytes(b"fixture")
+        fake = dict(manifest, platform=other, filename=other_name, size=7,
+                    sha256=hashlib.sha256(b"fixture").hexdigest())
+        (alternate/"manifest.json").write_text(json.dumps(fake))
+        (alternate/"SHA256SUMS").write_bytes(f"{fake['sha256']}  {other_name}\n".encode())
+        (alternate/"BUILD.txt").write_text(commit)
+        output = base/"assets"
+        for wrong_tag, wrong_commit in ((tag+"-wrong",commit),(tag,"f"*40)):
+            try:
+                rc.assemble(base,output,wrong_tag,wrong_commit)
+            except ValueError:
+                assert not output.exists()
+            else:
+                raise AssertionError("Accepted mismatched candidate metadata")
+        rc.assemble(base,output,tag,commit)
+        sums = (output/"SHA256SUMS").read_bytes()
+        assert len(sums.splitlines()) == 2 and rc.signature(sums) == (output/"SHA256SUMS.sig").read_bytes()
+        for line in sums.decode().splitlines():
+            digest, filename = line.split()
+            assert hashlib.sha256((output/filename).read_bytes()).hexdigest() == digest
+print("PASS archive round trip, native manifest verification, tamper rejection and signing gates")

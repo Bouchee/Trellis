@@ -71,7 +71,7 @@ with tempfile.TemporaryDirectory() as tmp:
     env["PATH"] = str(bindir)
     # Windows subprocess resolves unqualified commands against the parent PATH.
     os.environ["PATH"] = str(bindir)
-    assert not any(shutil.which(x) for x in ["python", "python3", "node", "npm"])
+    assert not any(shutil.which(x) for x in ["python", "python3", "node", "npm", "cargo", "rustc"])
     root = base / "共享 project"
     root.mkdir()
     run("init", "--yes", "--user", "alice", "--codex", "--cursor", "--claude", "--with-statusline")
