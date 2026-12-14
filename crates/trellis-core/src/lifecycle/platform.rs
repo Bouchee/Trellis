@@ -109,56 +109,66 @@ impl Store<'_> {
         let developer = developer.as_deref().unwrap_or("(unset)");
         let mut body =
             format!("<trellis-context>\nDeveloper: {developer}\nCurrent task: {current}\n");
-        if platform == "claude" {
-            body.push_str(
-                "For details run trellis context or trellis context --mode phase --step <step>.",
-            );
+        if let Ok(info) = self.snapshot("default") {
+            let git = &info["git"];
+            if git["isRepo"] == true {
+                body.push_str(&format!(
+                    "Git: {} ({} pending changes)\n",
+                    string(&git["branch"]),
+                    git["uncommittedChanges"]
+                ));
+            } else {
+                body.push_str("Git: no root repository detected\n");
+            }
+            if let Some(tasks) = info["tasks"]["active"].as_array() {
+                body.push_str(&format!(
+                    "Active tasks: {} (trellis task list)\n",
+                    tasks.len()
+                ));
+            }
+            let journal = &info["journal"];
+            let file = string(&journal["file"]);
+            if !file.is_empty() {
+                body.push_str(&format!("Journal: {file} ({} lines)\n", journal["lines"]));
+            }
         } else {
-            if let Ok(info) = self.snapshot("default") {
-                let git = &info["git"];
-                if git["isRepo"] == true {
-                    body.push_str(&format!(
-                        "Git: {} ({} pending changes)\n",
-                        string(&git["branch"]),
-                        git["uncommittedChanges"]
-                    ));
-                } else {
-                    body.push_str("Git: no root repository detected\n");
-                }
-                if let Some(tasks) = info["tasks"]["active"].as_array() {
-                    body.push_str(&format!(
-                        "Active tasks: {} (trellis task list)\n",
-                        tasks.len()
-                    ));
-                }
-                let journal = &info["journal"];
-                let file = string(&journal["file"]);
-                if !file.is_empty() {
-                    body.push_str(&format!("Journal: {file} ({} lines)\n", journal["lines"]));
-                }
-            } else {
-                body.push_str("Workspace summary unavailable. Run trellis context for details.\n");
-            }
-            let mut indexes = Vec::new();
-            collect_indexes(&self.root.join(".trellis/spec"), "", 2, &mut indexes);
-            indexes.sort();
-            body.push_str("Before editing, read relevant indexes under .trellis/spec/: ");
-            if indexes.is_empty() {
-                body.push_str("check the directory for available guidance");
-            } else {
-                body.push_str(&indexes[..indexes.len().min(12)].join(", "));
-                if indexes.len() > 12 {
-                    body.push_str(" (more in .trellis/spec/)");
-                }
-            }
-            body.push_str(&format!(r#"
-On resume, read the current task documents and latest journal entry as needed.
-Before each step run trellis context --mode phase --step <step> --platform {platform}.
-Plan: 1.0 create with consent, 1.1 requirements, 1.2 research if needed, 1.3 context, 1.4 review and activate, 1.5 completion criteria.
-Execute: 2.1 implement only when in_progress, 2.2 check, 2.3 rollback if needed.
-Finish: 3.2 retrospective if needed, 3.3 update specs, 3.4 commit, 3.5 wrap up.
-Use trellis context for full workspace details and .trellis/workflow.md for the complete workflow."#));
+            body.push_str("Workspace summary unavailable. Run trellis context for details.\n");
         }
+        let mut indexes = Vec::new();
+        collect_indexes(&self.root.join(".trellis/spec"), "", 2, &mut indexes);
+        indexes.sort();
+        body.push_str("Before editing, read relevant indexes under .trellis/spec/: ");
+        if indexes.is_empty() {
+            body.push_str("check the directory for available guidance");
+        } else {
+            body.push_str(&indexes[..indexes.len().min(12)].join(", "));
+            if indexes.len() > 12 {
+                body.push_str(" (more in .trellis/spec/)");
+            }
+        }
+        body.push_str(&format!(
+            "\nOn resume, read current task documents and the latest journal entry as needed.\n\
+             Before each step run trellis context --mode phase --step <step> --platform {platform}.\n\
+             Start implementation only when the task is in_progress.\n"
+        ));
+        if let Ok(workflow) = fs::read_to_string(self.root.join(".trellis/workflow.md")) {
+            for heading in workflow
+                .lines()
+                .filter_map(|line| line.strip_prefix("#### "))
+            {
+                let Some((step, title)) = heading.split_once(' ') else {
+                    continue;
+                };
+                let Some((phase, number)) = step.split_once('.') else {
+                    continue;
+                };
+                if phase.parse::<u8>().is_ok() && number.parse::<u8>().is_ok() {
+                    let title = title.split('`').next().unwrap_or_default().trim();
+                    body.push_str(&format!("{step} {title}\n"));
+                }
+            }
+        }
+        body.push_str("Use trellis context for workspace details and .trellis/workflow.md for the complete workflow.");
         body.push_str("\n</trellis-context>");
         body
     }
