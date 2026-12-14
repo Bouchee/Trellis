@@ -29,13 +29,34 @@ def snapshot():
 
 
 with tempfile.TemporaryDirectory() as tmp:
-    root = Path(tmp)
+    root = Path(tmp)/"project"
+    root.mkdir()
+    os.environ["TRELLIS_STATE_HOME"]=str(Path(tmp)/"device")
     assert run("--version") == "trellis " + cli
     assert json.loads(run("version", "--json")) == dict(meta, cli=cli, workspace=None)
     run("init", "--codex", "--yes", "--user", "test")
     marker = root / ".trellis/.format-version"
     assert marker.read_text() == str(meta["format"])
-    assert (root / ".trellis/.version").read_text().strip() == meta["template"]
+    version = root/".trellis/.version"
+    workflow = root/".trellis/.workflow-version"
+    assert version.read_text().strip() == cli
+    assert workflow.read_text() == meta["workflow"] == "pstack-ste@1.3.1"
+    assert json.loads(run("version","--json"))["workspace"]["workflow"] == meta["workflow"]
+    receipt = root/".trellis/.template-hashes.json"
+    for previous in ("0.6.17","0.6.18"):
+        version.write_text(previous)
+        before = snapshot()
+        assert "blocked" in run("update","--yes") and snapshot()==before
+        workflow.unlink()
+        assert "blocked" in run("update","--yes")
+        data = json.loads(receipt.read_bytes())
+        del data["hashes"][".trellis/.workflow-version"]
+        receipt.write_text(json.dumps(data))
+        before = snapshot()
+        assert ".workflow-version" in run("update","--dry-run") and snapshot()==before
+        run("update","--yes","--no-backup")
+        assert workflow.read_text()==meta["workflow"] and version.read_text()==cli
+        assert "No changes needed" in run("update","--yes")
     marker.unlink()
     receipt = root / ".trellis/.template-hashes.json"
     data = json.loads(receipt.read_bytes())
@@ -90,4 +111,4 @@ with tempfile.TemporaryDirectory() as tmp:
         (custom.parent / "link").symlink_to(custom)
         assert "linked" in run("migration-check", fail=True)
     print("PASS read-only legacy inventory and preservation")
-    print("PASS independent program, workspace, template and Rust tag versions")
+    print("PASS CLI version transition, format, workflow and Rust tag guards")

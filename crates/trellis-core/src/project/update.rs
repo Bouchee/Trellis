@@ -1,10 +1,12 @@
 //! Read-only planning. Neither installation nor migration writers run here.
 use super::*;
+mod cleanup;
 mod transaction;
 use std::collections::BTreeSet;
 pub use transaction::restore_migration;
 
 pub struct Preview {
+    pub no_backup: bool,
     pub force: bool,
     pub skip_all: bool,
     pub create_new: bool,
@@ -158,6 +160,7 @@ struct Plan {
     changes: Vec<Change>,
     migrations: BTreeSet<String>,
     skipped: Vec<String>,
+    cleanup_dirs: Vec<String>,
     repairs: usize,
 }
 
@@ -390,18 +393,29 @@ impl Bundle {
             .as_u64()
             .ok_or("Missing version")? as usize]
             .as_str()
-            .ok_or("Missing template version")?
+            .ok_or("Missing workspace version")?
             .trim();
-        if version(from) > version(to) && !opts.allow_downgrade {
-            return Ok(format!(
-                "Downgrade {from} -> {to} blocked. Use --allow-downgrade. No files written."
-            ));
-        }
         let raw_receipt = read(root, RECEIPT)?;
         let receipt = raw_receipt
             .as_deref()
             .and_then(|text| serde_json::from_str::<Value>(text).ok())
             .unwrap_or_default();
+        // The old template counter and the Rust CLI use unrelated version sequences.
+        // Never treat a future CLI with the same number as a legacy workspace.
+        let old_counter = !cfg!(feature = "legacy-fixtures")
+            && matches!(from, "0.6.17" | "0.6.18")
+            && receipt["__version"] == 2
+            && receipt["hashes"].is_object()
+            && receipt["hashes"].get(WORKFLOW_VERSION).is_none()
+            && !checked(root, WORKFLOW_VERSION)?.try_exists()?
+            && (legacy
+                || read(root, ".trellis/.format-version")?
+                    .is_some_and(|s| receipt["hashes"][".trellis/.format-version"] == hash(&s)));
+        if !old_counter && version(from) > version(to) && !opts.allow_downgrade {
+            return Ok(format!(
+                "Downgrade {from} -> {to} blocked. Use --allow-downgrade. No files written."
+            ));
+        }
         let mut hashes = json!({});
         if receipt["__version"] == 2 {
             if let Some(entries) = receipt["hashes"].as_object() {
@@ -473,6 +487,7 @@ impl Bundle {
             changes: vec![],
             skipped: vec![],
             migrations: BTreeSet::new(),
+            cleanup_dirs: vec![],
             repairs: 0,
         };
         for (path, (body, _)) in files {
@@ -492,6 +507,10 @@ impl Bundle {
             // Some 0.6.17 receipts omit the bundled workflow. Only accept an
             // exact historical body when no receipt exists for this path.
             let safe = safe
+                || (path == ".trellis/.gitignore"
+                    && old
+                        .as_deref()
+                        .is_some_and(|s| self.0["legacyIgnore"] == hash(s)))
                 || (legacy
                     && saved.is_none()
                     && path == ".trellis/workflow.md"
@@ -531,6 +550,7 @@ impl Bundle {
         }
         if legacy {
             self.plan_native_migration(root, &mut plan, &receipt)?;
+            cleanup::plan(root, &mut plan, skip)?;
         }
         for manifest in manifests.iter().filter(|_| !legacy) {
             let active = pending(manifest);
@@ -643,6 +663,6 @@ impl Bundle {
         {
             return Err("Breaking migration requires --migrate. Preview it with --dry-run".into());
         }
-        plan.apply(root, hashes, installed, raw_receipt, to)
+        plan.apply(root, hashes, installed, raw_receipt, to, opts.no_backup)
     }
 }

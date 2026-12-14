@@ -74,7 +74,7 @@ impl Store<'_> {
         let mut candidates = std::collections::BTreeSet::new();
         let now = chrono::Utc::now().timestamp_millis() as f64 / 1000.;
         for dir in ["shell-tickets", "cursor-shell"] {
-            let folder = self.root.join(".trellis/.runtime").join(dir);
+            let folder = self.runtime.join(dir);
             if folder.is_symlink() {
                 continue;
             }
@@ -133,7 +133,7 @@ impl Store<'_> {
         }
     }
     fn session(&self, id: &str) -> PathBuf {
-        self.root.join(SESSIONS).join(format!("{id}.json"))
+        self.runtime.join("sessions").join(format!("{id}.json"))
     }
 
     pub(super) fn activate_for(
@@ -143,7 +143,7 @@ impl Store<'_> {
         changes: &mut Changes,
     ) -> Result<()> {
         let path = self.session(id);
-        fs::create_dir_all(self.root.join(SESSIONS))?;
+        fs::create_dir_all(self.runtime.join("sessions"))?;
         if path.is_symlink() {
             return Err("Refusing linked metadata".into());
         }

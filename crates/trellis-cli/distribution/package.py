@@ -37,7 +37,7 @@ with tempfile.TemporaryDirectory() as tmp:
     if ref.startswith("refs/tags/") and ref != "refs/tags/rust-v" + info["cli"]:
         raise SystemExit("Rust tag does not match the binary")
     manifest = {
-        "schema": 1, "version": info["cli"], "format": info["format"], "template": info["template"],
+        "schema": 1, "version": info["cli"], "format": info["format"], "workflow": info["workflow"],
         "platform": "windows-amd64" if windows else "macos-arm64",
         "commit": commit, "filename": name, "size": len(data), "sha256": checksum,
     }

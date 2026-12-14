@@ -2,6 +2,7 @@ use serde_json::{json, Value};
 use std::{collections::BTreeMap, fs, io, path::Path};
 
 mod identity;
+pub mod state;
 pub use identity::{developer, init_developer};
 
 pub fn tasks(root: &Path, status: Option<&str>, owner: Option<&str>) -> io::Result<Vec<Value>> {

@@ -96,7 +96,10 @@ impl Channel {
         {
             return Err("Use letters, numbers, hyphens or underscores for channel names".into());
         }
-        let mut dir = root.join(".trellis");
+        let mut dir = trellis_core::state::base(root)?;
+        if matches!(self, Self::Post { .. }) {
+            fs::create_dir_all(&dir)?;
+        }
         directory(&dir)?;
         for segment in [".runtime", "channels", name] {
             dir.push(segment);

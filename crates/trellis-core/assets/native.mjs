@@ -81,7 +81,22 @@ const historyGuide = [
   "Cite the journal and verify current code. An empty result only means no journal match. Private host transcripts are outside the search scope.",
 ].join("\n\n")+"\n";
 
+const ignorePath = ".trellis/.gitignore";
+const oldIgnore = strings[python3.projects.fullstack[ignorePath][0]];
+const legacyIgnore = createHash("sha256").update(oldIgnore.replaceAll("\r\n","\n")).digest("hex");
 function adapt(path,text) {
+  if (path === ".trellis/workflow.md") {
+    text = text.replace(/^# Development Workflow$/m, "# Development Workflow\n\nRun \x60trellis local-state\x60 to resolve \x60<local-state>\x60. Existing workspaces may still use the shared .trellis directory. Use the CLI to manage identity and active tasks.");
+  }
+  if (path === ignorePath) return [
+    "# Private state from earlier clients",
+    ".developer", ".current-task", ".runtime/", "",
+    "# Updates and conflict resolution",
+    ".update.lock", "*.tmp", ".backup-*", "*.new", ""
+  ].join("\n");
+  if (path.endsWith("/session-utils.js")) {
+    text = text.replace(/function readDeveloper\(directory\) \{[\s\S]*?\n\}/, 'function readDeveloper(directory) {\n  try {\n    return execFileSync("trellis", ["developer", "get"], { cwd: directory, encoding: "utf8" }).trim()\n  } catch {\n    return "(not initialized)"\n  }\n}');
+  }
   if (path.includes("/trellis-channel/") || path.endsWith("/multi-agent-channel.md")) {
     return (path.endsWith("/SKILL.md") ? "---\nname: trellis-channel\ndescription: Exchange local messages between sessions in this project.\n---\n" : "") + channelGuide;
   }
@@ -131,7 +146,9 @@ function compile(entries) {
   const result={};
   for(const [path,[id,managed]] of Object.entries(entries)) {
     if(skip(path))continue;
-    const content=adapt(path,strings[id]??updates.extra[id-strings.length]);
+    const content=adapt(path,strings[id]??updates.extra[id-strings.length])
+      .replaceAll(".trellis/.runtime", "<local-state>/.runtime")
+      .replaceAll(".trellis/.developer", "<local-state>/.developer");
     if(!ids.has(content)) ids.set(content,ids.size);
     result[path]=[ids.get(content),managed];
   }
@@ -142,16 +159,21 @@ const portable={projects:groups(python3.projects),platforms:groups(python3.platf
 const platforms=groups(updates.python3);
 const versions = JSON.parse(readFileSync(new URL("./versions.json", import.meta.url)));
 if (!Number.isSafeInteger(versions.format) || versions.format < 1 ||
-    !/^\d+\.\d+\.\d+(-[\w.-]+)?$/.test(versions.template)) throw new Error("Invalid native versions");
+    !/^[\w-]+@\d+\.\d+\.\d+(-[\w.-]+)?$/.test(versions.workflow) ||
+    !/^trellis-workflows@[a-f0-9]{40}$/.test(versions.workflow_source) ||
+    legacyWorkflows[1] !== versions.workflow_sha256) throw new Error("Invalid format or workflow provenance");
 const bodies=[...ids.keys()];
 const formatId = bodies.push(String(versions.format)) - 1;
-const templateId = bodies.push(versions.template) - 1;
+const workflowId = bodies.push(versions.workflow) - 1;
+// Rust resolves the CLI version at compile time, including prerelease builds.
+const cliId = bodies.push("") - 1;
 for (const project of Object.values(portable.projects)) {
   if (!project[".trellis/.version"]) continue;
   project[".trellis/.format-version"] = [formatId, true];
-  project[".trellis/.version"][0] = templateId;
+  project[".trellis/.workflow-version"] = [workflowId, true];
+  project[".trellis/.version"][0] = cliId;
 }
-updates.common.push(".trellis/.format-version");
+updates.common.push(".trellis/.format-version", ".trellis/.workflow-version");
 for(const set of [portable.projects,portable.platforms,platforms]){
   for(const [name,entries] of Object.entries(set)){
     for(const [path,[i]] of Object.entries(entries)){
@@ -159,6 +181,6 @@ for(const set of [portable.projects,portable.platforms,platforms]){
     }
   }
 }
-save("./templates.json.gz",{...meta,versions,legacyScripts,legacyWorkflows,portable,strings:bodies});
-save("./update.json.gz",{common:updates.common.filter(p=>!skip(p)),dirs:updates.dirs,migrations:updates.migrations,platforms,extra:[]});
+save("./templates.json.gz",{...meta,versions,legacyIgnore,legacyScripts,legacyWorkflows,portable,strings:bodies});
+save("./update.json.gz",{common:updates.common.filter(p=>!skip(p)),dirs:updates.dirs,migrations:[],platforms,extra:[]});
 console.log(Object.keys(platforms).length+" platforms, "+bodies.length+" portable bodies");

@@ -13,7 +13,7 @@ pub(super) fn hashes(root: &Path) -> Result<Value> {
 }
 
 fn identity(files: &mut Files, root: &Path, name: &str) -> Result<()> {
-    if checked(root, ".trellis/.developer")?.try_exists()? {
+    if checked(&crate::state::initial(root)?, ".developer")?.try_exists()? {
         return Ok(());
     }
     // Render into an empty project so identity files participate in the same transaction.
@@ -244,21 +244,41 @@ pub(super) fn apply(
         RECEIPT.into(),
         serde_json::to_string_pretty(&json!({"__version":2,"hashes":tracked}))?,
     );
-    if !root.join(".trellis/tasks").exists()
-        && !writes.keys().any(|p| p.starts_with(".trellis/tasks/"))
-    {
-        let tasks = checked(root, ".trellis/tasks")?;
-        let created = !root.join(".trellis").exists();
-        fs::create_dir_all(&tasks)?;
-        if let Err(err) = execute(root, writes) {
-            let _ = fs::remove_dir(tasks);
-            if created {
-                let _ = fs::remove_dir(root.join(".trellis"));
-            }
-            return Err(err);
+    let state = crate::state::initial(root)?;
+    let mut local_identity = None;
+    if state != root.join(".trellis") {
+        if let Some(body) = writes.remove(".trellis/.developer") {
+            fs::create_dir_all(&state)?;
+            let mut file = tempfile::NamedTempFile::new_in(&state)?;
+            file.write_all(body.as_bytes())?;
+            local_identity = Some(file.persist_noclobber(checked(&state, ".developer")?)?);
         }
-    } else {
-        execute(root, writes)?;
+    }
+    let result = (|| -> Result<()> {
+        if !root.join(".trellis/tasks").exists()
+            && !writes.keys().any(|p| p.starts_with(".trellis/tasks/"))
+        {
+            let tasks = checked(root, ".trellis/tasks")?;
+            let created = !root.join(".trellis").exists();
+            fs::create_dir_all(&tasks)?;
+            if let Err(err) = execute(root, writes) {
+                let _ = fs::remove_dir(tasks);
+                if created {
+                    let _ = fs::remove_dir(root.join(".trellis"));
+                }
+                return Err(err);
+            }
+        } else {
+            execute(root, writes)?;
+        }
+        Ok(())
+    })();
+    if let Err(err) = result {
+        if let Some(file) = local_identity {
+            drop(file);
+            fs::remove_file(state.join(".developer"))?;
+        }
+        return Err(err);
     }
     Ok(count)
 }

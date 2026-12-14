@@ -388,7 +388,7 @@ impl Store<'_> {
         let lock_dir = self
             .git(&["rev-parse", "--path-format=absolute", "--git-common-dir"])
             .map(PathBuf::from)
-            .unwrap_or_else(|_| self.root.join(".trellis/.runtime"));
+            .unwrap_or_else(|_| self.runtime.clone());
         fs::create_dir_all(&lock_dir)?;
         let lock = fs::OpenOptions::new()
             .create(true)

@@ -103,7 +103,8 @@ impl Bundle {
         if let Some(root) = root {
             data["workspace"] = json!({
                 "format":marker(root,FORMAT)?,
-                "template":marker(root,VERSION)?,
+                "version":marker(root,VERSION)?,
+                "workflow":marker(root,WORKFLOW_VERSION)?,
                 "legacy_python":checked(&root.join(".trellis"),"scripts/task.py")?.is_file(),
             });
         }

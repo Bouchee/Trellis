@@ -52,6 +52,8 @@ with tempfile.TemporaryDirectory() as tmp:
     guide = base / "spec/guide.md"
     assert guide.read_bytes() == b"initial"
     assert (base / "workflow.md").read_bytes() == b"# Custom workflow"
+    if (base/".format-version").exists():
+        assert (base/".workflow-version").read_text()=="custom:tdd"
     assert "statusLine" in json.loads((root / ".claude/settings.json").read_bytes())
     doc.write_bytes(b"next")
     publish()
@@ -61,6 +63,8 @@ with tempfile.TemporaryDirectory() as tmp:
     run("update", "--yes")
     assert guide.read_bytes() == b"next"
     assert (base / "workflow.md").read_bytes() == b"# Custom workflow"
+    if (base/".format-version").exists():
+        assert (base/".workflow-version").read_text()=="custom:tdd"
     guide.write_bytes(b"local")
     (registry / "specs/new.md").write_bytes(b"extra")
     publish()
