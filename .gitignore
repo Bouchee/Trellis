@@ -196,3 +196,8 @@ tmp1/
 # Keep local Trellis task records and journals out of commits.
 /.trellis/tasks/
 /.trellis/workspace/
+
+# Local project integrations
+/.codex/
+/.pi/
+/.factory/
