@@ -1,6 +1,6 @@
-# Native Trellis preview
+# Native Trellis CLI
 
-Download the **Rust CLI** workflow artifact for your machine from the codex/trellis-rs branch. Extract the entire archive. Check BUILD.txt against the expected Git commit. SHA256SUMS detects corruption of the executable. The Windows binary has no Authenticode signature and the macOS build has no Developer ID notarization. Install only from a trusted workflow run.
+Download the matching archive from [GitHub Releases](https://github.com/Bouchee/Trellis/releases). Verify the signed checksums before installation. Extract the entire archive. Check BUILD.txt against the expected Git commit. SHA256SUMS detects corruption of the executable. The Windows binary has no Authenticode signature and the macOS build has no Developer ID notarization. Use only trusted releases.
 
 | Package | Install from the extracted folder | Uninstall |
 | --- | --- | --- |
@@ -19,11 +19,9 @@ Install the CLI on each device. New native projects keep identity, sessions, tic
 
 Existing projects keep using their in-tree state until imported. Stop active clients and run `trellis local-state --import` on every device before removing shared identity and session files. The command copies .developer and session JSON only, refuses conflicting local files and leaves the originals untouched. Move any existing channel history separately before switching. Exclude legacy .trellis/.developer, .trellis/.runtime and .trellis/.current-task from sync after import. Initialize the local identity with `trellis developer init NAME` and bind an existing task with `trellis task bind TASK_PATH`. Share tasks, specs, workspace journals and managed configuration. Coordinate edits to the same file before syncing.
 
-Core commands and managed hooks run without Python or Node. Git operations require Git. Optional integrations use their own host or executable. Native channel post/messages exchanges local session messages. Native mem search reads project journals. Worker spawning, forum channels and private host transcript indexing remain outside this preview.
+Core commands and managed hooks run without Python or Node. Git operations require Git. Optional integrations use their own host or executable. Native channel post/messages exchanges local session messages. Native mem search reads project journals. Worker spawning, forum channels and private host transcript indexing are unavailable in 1.0.0.
 
 ## Versions and releases
-
-The Rust CLI roadmap targets 0.1.0 for native initialization and updates, 0.2.0 for distribution and rollback (6.3), 0.3.0 for workspace migration (6.4), 1.0.0-rc.1 for acceptance (6.5), and 1.0.0 for the production switchover. These milestones do not imply published releases.
 
 Use `trellis --version` for the program and `trellis version --json` for all three versions including the installed workspace. Cargo.toml sets the program version for both crates. The native assets/versions.json in trellis-core defines the supported format and pins the built-in workflow to its source commit and original SHA-256. The generated Rust adaptation has its own managed file hash. Run `cargo run --locked --example assets` after changing template sources or version metadata. See the [asset guide](../trellis-core/assets/README.md).
 
@@ -31,17 +29,17 @@ Use `trellis --version` for the program and `trellis version --json` for all thr
 - .trellis/.version records the CLI version that last initialized or updated the workspace. A CLI installation alone leaves existing projects untouched.
 - .trellis/.workflow-version records the workflow source and version, currently pstack-ste@1.3.1. Custom registry workflows use custom:ID.
 - The old 0.6.17 and 0.6.18 template counters can transition with a matching workspace receipt. Once migrated, use the new CLI for updates on every device. Old clients can misinterpret Rust versions as historical template releases and replay migrations.
-- Rust preview tags use rust-v followed by the exact Cargo version. Only macOS ARM64 and Windows AMD64 artifacts are built. The Rust branch has no npm publishing workflow. Check the default branch separately before publishing a GitHub Release.
+- Rust release tags use rust-v followed by the exact Cargo version. Only macOS ARM64 and Windows AMD64 artifacts are built. The Rust branch has no npm publishing workflow. Check the default branch separately before publishing a GitHub Release.
 
-### Candidate release procedure
+### Release procedure
 
 Build the signer with `cargo build --locked --example sign` before running the release or upgrade tests. Use the default Cargo target directory. Supply signing credentials only to the release step.
 
-A manual package run produces unsigned test artifacts. The draft job runs only on a pushed RC tag matching the Cargo version, for example `rust-v1.0.0-rc.1`. Before tagging, review the candidate commit and its matching release notes under `distribution/notes/`. Restrict RC tag creation and protect the GitHub environment `rust-release` with reviewer approval and trusted tag restrictions.
+A manual package run produces unsigned test artifacts. The draft job runs only on a pushed stable or RC tag matching the Cargo version, for example `rust-v1.0.0` or `rust-v1.0.0-rc.1`. Before tagging, review the candidate commit and its matching release notes under `distribution/notes/`. Restrict release tag creation and protect the GitHub environment `rust-release` with reviewer approval and trusted tag restrictions.
 
 Provision the Ed25519 PKCS#8 PEM as environment secret `TRELLIS_RELEASE_PRIVATE_KEY` and the independently confirmed lowercase 32-byte public key hex as environment variable `TRELLIS_RELEASE_PUBLIC_KEY`. Distribute the public key through a separate trusted channel. Do not use fixture keys. The release job checks both package manifests against the tagged commit, verifies the pinned key, signs the manifests and signs the exact archive checksum list. Signatures are lowercase hex. A missing or mismatched key stops the job.
 
-The draft contains a Windows ZIP, macOS tar.gz, SHA256SUMS and SHA256SUMS.sig. Verify the detached signature using the independent key and match the archive digest before running its installer. The draft stays unpublished until reviewed. Production 1.0.0 has no automatic publication trigger.
+The draft contains a Windows ZIP, macOS tar.gz, SHA256SUMS and SHA256SUMS.sig. Verify the detached signature using the independent key and match the archive digest before running its installer. The draft stays unpublished until reviewed. Publish stable tags as regular releases and RC tags as pre-releases.
 
 ## Upgrade and migration previews
 

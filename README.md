@@ -1,21 +1,21 @@
 # Trellis Rust
 
-[简体中文](README_CN.md) · [RC notes](trellis-cli/distribution/notes/rust-v1.0.0-rc.2.md) · [CLI guide](trellis-cli/README.md)
+[简体中文](README_CN.md) · [Release notes](trellis-cli/distribution/notes/rust-v1.0.0.md) · [CLI guide](trellis-cli/README.md)
 
 Trellis keeps the context for AI coding tasks in your repository. When you resume a task in a new session, the agent can read the agreed scope, project conventions, and previous checks.
 
-This Rust fork of [Trellis](https://github.com/mindfold-ai/Trellis) ships a native CLI. The **1.0.0-rc.2** binaries run core commands and managed hooks without Node.js, Python, or a Rust toolchain. Git operations still require Git.
+This Rust fork of [Trellis](https://github.com/mindfold-ai/Trellis) ships a native CLI. The **1.0.0** binaries run core commands and managed hooks without Node.js, Python, or a Rust toolchain. Git operations still require Git.
 
 ## Install the CLI
 
-Choose the archive for your machine from a trusted [release](https://github.com/Bouchee/Trellis/releases). For a signed release, verify `SHA256SUMS.sig` with an independently trusted Ed25519 key. Match the archive digest against `SHA256SUMS`. Extract the entire archive and run the installer from that directory.
+Choose the archive for your machine from a trusted [release](https://github.com/Bouchee/Trellis/releases/tag/rust-v1.0.0). For a signed release, verify `SHA256SUMS.sig` with an independently trusted Ed25519 key. Match the archive digest against `SHA256SUMS`. Extract the entire archive and run the installer from that directory.
 
 | Platform | Install | Default directory |
 | --- | --- | --- |
 | macOS ARM64 | `sh install.sh` | `~/.local/bin` |
 | Windows AMD64 | `pwsh -NoProfile -File .\install.ps1` | `%LOCALAPPDATA%\Trellis\bin` |
 
-Restart your terminal and editor. Run `trellis --version` to check for `1.0.0-rc.2`. If an older npm launcher takes precedence, inspect `type -a trellis` on macOS or `Get-Command trellis -All` on Windows. Put the native directory first on both the terminal and editor PATH.
+Restart your terminal and editor. Run `trellis --version` to check for `1.0.0`. If an older npm launcher takes precedence, inspect `type -a trellis` on macOS or `Get-Command trellis -All` on Windows. Put the native directory first on both the terminal and editor PATH.
 
 To build from source, run `cargo build --locked --release` at the repository root. Install the resulting `target/release/trellis-rs` as `trellis` on PATH so hooks can find it. On Windows, keep the `.exe` extension.
 

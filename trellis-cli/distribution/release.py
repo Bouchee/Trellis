@@ -1,4 +1,4 @@
-"""Assemble signed RC assets from two package jobs. No tagging or publishing."""
+"""Assemble signed release assets from two package jobs. No tagging or publishing."""
 from hashlib import sha256
 import io
 import json
@@ -29,7 +29,7 @@ def checked_files(folder, platform, commit):
                     commit=commit, size=len(files[exe]), sha256=digest,
                     format=META["format"], workflow=META["workflow"])
     if json.loads(files["manifest.json"]) != expected:
-        raise ValueError("Package does not match the candidate")
+        raise ValueError("Package does not match the release")
     if files["SHA256SUMS"] != f"{digest}  {exe}\n".encode():
         raise ValueError("Invalid checksum file")
     if files[installer].replace(b"\r\n", b"\n") != (HERE/installer).read_bytes().replace(b"\r\n", b"\n"):
@@ -69,8 +69,8 @@ def pack(platform, files):
 
 
 def assemble(source, output, tag, commit):
-    if tag != "rust-v"+VERSION or not re.fullmatch(r"\d+\.\d+\.\d+-rc\.[1-9]\d*", VERSION):
-        raise ValueError("Expected matching release candidate tag")
+    if tag != "rust-v"+VERSION or not re.fullmatch(r"\d+\.\d+\.\d+(?:-rc\.[1-9]\d*)?", VERSION):
+        raise ValueError("Expected matching release tag")
     if not re.fullmatch("[a-f0-9]{40}",commit):
         raise ValueError("Invalid source commit")
     packages = {p: checked_files(source/("trellis-"+p),p,commit) for p in TARGETS}
