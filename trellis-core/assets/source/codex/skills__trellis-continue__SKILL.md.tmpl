@@ -55,11 +55,13 @@ Phase rules (full detail in `.trellis/workflow.md`):
 3. You may go back to an earlier phase if discoveries require it
 
 ## Step 4: Load the Specific Step
+Replace `<platform>` with the platform from the session hook. Without a hook, use the current client's name from `trellis context --help`.
+
 
 Once you know which step to resume at:
 
 ```bash
-trellis context --mode phase --step <X.X> --platform codex
+trellis context --mode phase --step <X.X> --platform <platform>
 ```
 
 Read the header of `design.md` or `implement.md` (use `prd.md` for a lightweight task).

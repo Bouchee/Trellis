@@ -223,11 +223,15 @@ with tempfile.TemporaryDirectory() as tmp:
         hooks = root / ".agents/hooks.json"
         hooks.write_bytes(b'{"custom":{}}')
         assert f"Platforms: {first}." in run("init", "--" + first, "--yes")
-        skill = root / ".agents/skills/trellis-start/SKILL.md"
-        original = skill.read_bytes()
+        original = {k: v for k, v in tree().items() if k == "AGENTS.md" or k.startswith(".agents/skills/")}
+        assert not re.search(rb"codex|antigravity", original["AGENTS.md"], re.I)
+        for name in ("start", "continue"):
+            skill = original[f".agents/skills/trellis-{name}/SKILL.md"]
+            assert b"--platform <platform>" in skill
+            assert not re.search(rb"--platform (codex|antigravity)", skill)
         result = run("init", second, "--yes")
         assert set(result.split("Platforms: ")[1].split(".")[0].split(", ")) == {first, second}, result
-        assert skill.read_bytes() == original
+        assert original == {k: v for k, v in tree().items() if k == "AGENTS.md" or k.startswith(".agents/skills/")}
         inspect_project()
         assert hooks.read_bytes() == b'{"custom":{}}'
     root = base / "legacy-skills"
@@ -269,13 +273,17 @@ with tempfile.TemporaryDirectory() as tmp:
     assert not (root / ".codex").exists()
     assert not (root / ".agents/rules").exists()
     assert not (root / ".agent").exists()
-    assert "--platform antigravity" in (root / "AGENTS.md").read_text("utf8")
+    codex = compact_session("codex")
+    assert ".codex/agents/" in codex and "/trellis-start" not in codex
     config = json.loads((root / ".agents/hooks.json").read_text())["trellis"]
     for event, marker in [("SessionStart", "--platform antigravity"), ("PreInvocation", "<workflow-state>")]:
         args = config[event][0]["command"].split()[1:]
         payload = json.dumps({"conversationId": "demo", "lastUserInput": "hello"})
         output = run(*args, context="antigravity_demo", payload=payload)
-        assert marker in json.loads(output)["injectSteps"][0]["systemMessage"]["systemMessage"]
+        message = json.loads(output)["injectSteps"][0]["systemMessage"]["systemMessage"]
+        assert marker in message
+        if event == "SessionStart":
+            assert "Run steps inline" in message and ".codex/agents/" not in message
     assert not run(*args, context="antigravity_demo", payload=payload)
     assert run(*args, context="antigravity_other", payload='{"conversationId":"other"}')
     assert not run(*args, payload='{"lastUserInput":"no-trellis"}')

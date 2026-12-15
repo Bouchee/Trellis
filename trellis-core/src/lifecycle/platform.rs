@@ -153,6 +153,11 @@ impl Store<'_> {
              Before each step run trellis context --mode phase --step <step> --platform {platform}.\n\
              Start implementation only when the task is in_progress.\n"
         ));
+        match platform {
+            "antigravity" => body.push_str("Use /trellis-start or /trellis-continue. Run steps inline in this conversation.\n"),
+            "codex" => body.push_str("Use .agents/skills/ for shared skills. Check .codex/agents/ for optional subagents when the current phase permits delegation.\n"),
+            _ => {}
+        }
         if let Ok(workflow) = fs::read_to_string(self.root.join(".trellis/workflow.md")) {
             for heading in workflow
                 .lines()
