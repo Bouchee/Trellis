@@ -110,7 +110,7 @@ Stop syncing the disposable copy, ensure each recipient's native CLI supports th
 
 ## Development
 
-Build with `cargo build --locked`. The development binary is named trellis-rs. Run tests/portable.py with the executable path as its argument. Run `cargo fmt --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings` and `cargo test --workspace --locked` locally. Run `python3 trellis-cli/tests/portable.py target/debug/trellis-rs target/shared.json` and compare the SHA-256 of the output with `trellis-cli/tests/shared.sha256`.
+Build with `cargo build --locked`. The development binary is named trellis-rs. Run tests/portable.py with the executable path as its argument. Run `cargo fmt --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings` and `cargo test --workspace --locked` locally. After tests, run `cargo build --locked` again. The test dependency enables `serde_json/preserve_order` and can change JSON key order. Run `python3 trellis-cli/tests/portable.py target/debug/trellis-rs target/shared.json` and compare the SHA-256 of the output with `trellis-cli/tests/shared.sha256`.
 
 The legacy-fixtures feature builds a separate CLI from the frozen 0.6.17 resource bundles. To reproduce a migration test locally run these commands from the repository root (append .exe to executable paths on Windows).
 
