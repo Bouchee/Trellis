@@ -145,11 +145,7 @@ vite.config.ts.timestamp-*
 .trellis/.ralph-state.json
 
 # Trellis local state (should not be committed)
-.trellis/.current-task
-.trellis/.runtime/
-.trellis/.developer
-.trellis/hooks.local.json
-.gitnexus/
+.trellis
 
 # Multi-agent temp files
 .session-id
