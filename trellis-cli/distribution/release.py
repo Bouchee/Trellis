@@ -2,6 +2,7 @@
 from hashlib import sha256
 import io
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -72,11 +73,26 @@ def pack(platform, files):
     return "tar.gz", stream.getvalue()
 
 
+def check_release_identity(commit):
+    result = subprocess.run([SIGNER, "--check-release-key"], capture_output=True)
+    if result.returncode:
+        raise ValueError("Release public key missing or inconsistent with installer")
+    env = os.environ.copy()
+    env.pop("TRELLIS_RELEASE_PRIVATE_KEY", None)
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, env=env, text=True)
+    if head.strip() != commit:
+        raise ValueError("Checked-out commit differs from the release commit")
+
+
 def assemble(source, output, tag, commit):
     if tag != "rust-v"+VERSION or not re.fullmatch(r"\d+\.\d+\.\d+(?:-rc\.[1-9]\d*)?", VERSION):
         raise ValueError("Expected matching release tag")
     if not re.fullmatch("[a-f0-9]{40}",commit):
         raise ValueError("Invalid source commit")
+    notes = HERE/"notes"/f"{tag}.md"
+    if not notes.is_file() or not notes.read_text("utf8").strip():
+        raise ValueError("Missing release notes")
+    check_release_identity(commit)
     packages = {p: checked_files(source/("trellis-"+p),p,commit) for p in TARGETS}
     assets = {}
     for platform, files in packages.items():
@@ -89,8 +105,10 @@ def assemble(source, output, tag, commit):
     output.mkdir(parents=True,exist_ok=False)
     for name,data in assets.items():
         (output/name).write_bytes(data)
+    for name, data in assets.items():
+        if (output/name).read_bytes() != data:
+            raise ValueError(f"Written release asset differs from signed content: {name}")
 
 
 if __name__ == "__main__":
-    subprocess.run([SIGNER, "--check-release-key"], check=True)
     assemble(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], sys.argv[4])
