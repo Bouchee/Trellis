@@ -159,7 +159,30 @@ Stop syncing the disposable copy, ensure each recipient's native CLI supports th
 
 ## Development
 
-Build with `cargo build --locked`. The development binary is named trellis-rs. Run tests/portable.py with the executable path as its argument. Run `cargo fmt --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings` and `cargo test --workspace --locked` locally. After tests, run `cargo build --locked` again. The test dependency enables `serde_json/preserve_order` and can change JSON key order. Run `python3 trellis-cli/tests/portable.py target/debug/trellis-rs target/shared.json` and compare the SHA-256 of the output with `trellis-cli/tests/shared.sha256`.
+The regular Rust tests require Cargo and Git. They do not require Python. The upgrade test builds a temporary older CLI offline and uses disposable signing keys.
+
+```sh
+cargo fmt --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+```
+
+Run the shared platform digest check against a standalone build. The test dependency enables `serde_json/preserve_order`, which can change JSON key order. Keep the standalone executable outside the test build directory. Use an absolute path for `TRELLIS_TEST_BIN`. On Windows, append `.exe` to the executable name.
+
+```sh
+cargo build --locked --target-dir target/standalone
+TRELLIS_TEST_BIN="$PWD/target/standalone/debug/trellis-rs" cargo test --locked --test portable
+```
+
+The portable test checks the standalone digest against `trellis-cli/tests/shared.sha256`. Review differences before changing that file.
+
+Run these additional tests separately:
+
+- With Bun installed, run `cargo test --locked --test pi_recovery -- --ignored` for the generated Pi extension.
+- On the producing Linux runner, set `GITHUB_OUTPUT` to a fresh output file. Run `cargo test --locked --test exchange -- --ignored export_workspace --nocapture`.
+- Forward the eight outputs `part0` through `part7` as `PART0` through `PART7` on the receiving runner. Run `cargo test --locked --test exchange -- --ignored import_workspace --nocapture`. A local round trip runs by default.
+
+Python is still used for legacy comparisons and distribution tooling.
 
 The legacy-fixtures feature builds a separate CLI from the frozen 0.6.17 resource bundles. To reproduce a migration test locally run these commands from the repository root (append .exe to executable paths on Windows).
 
@@ -174,4 +197,4 @@ python3 trellis-cli/tests/migrate_native.py target/debug/trellis-rs target/legac
 Run `cargo run --locked --example assets -- --check` to verify the native bundles.
 The optional comparison tests accept a separate executable. Run `project.py BINARY --compare REFERENCE` for initialization.
 Use `update.py LEGACY --compare REFERENCE` and `handoff.py LEGACY REFERENCE` with two compatible legacy builds.
-The normal test suite uses the frozen legacy fixtures and the shared platform digest.
+The migration tests use frozen legacy fixtures.
