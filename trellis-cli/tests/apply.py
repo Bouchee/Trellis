@@ -32,13 +32,18 @@ with tempfile.TemporaryDirectory() as tmp:
     version = base / ".version"
     current = version.read_bytes()
     version.write_bytes(b"0.2.0")
-    run("update","--yes","--no-backup")
+    before = state()
+    for flag in ("--yes", "-y"):
+        for args in [(), ("--migrate",)]:
+            assert "unexpected argument" in run("update", *args, flag, ok=False)
+    assert state() == before
+    run("update","--no-backup")
     assert version.read_bytes()==current and not list(base.glob(".backup-*"))
     template = workflow.read_bytes()
     old = b"local edits\n"
     workflow.write_bytes(old)
     before = state()
-    run("update", "--yes", ok=False)
+    run("update", ok=False)
     run("update", "--skip-all")
     assert state() == before
     run("update", "--create-new")
@@ -66,7 +71,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert workflow.read_bytes() == template and version.read_bytes() == current
     assert any(p.read_bytes() == old for p in base.glob(".backup-*/files/.trellis/workflow.md"))
     before = state()
-    run("update", "--yes")
+    run("update")
     assert state() == before
     if (base / ".workflow-version").exists():
         # Rust releases must never re-run historical Node migration manifests.
@@ -74,7 +79,7 @@ with tempfile.TemporaryDirectory() as tmp:
         folder=base/"structure"
         folder.mkdir()
         (folder/"custom").write_bytes(old)
-        run("update","--yes")
+        run("update")
         assert (folder/"custom").read_bytes()==old and version.read_bytes()==current
     else:
         version.write_bytes(b"0.4.0")
@@ -91,7 +96,7 @@ with tempfile.TemporaryDirectory() as tmp:
         run("update", "--force", "--migrate")
         assert dest.read_bytes() == old and not src.exists() and version.read_bytes() == current
         before = state()
-        run("update", "--yes", "--migrate")
+        run("update", "--migrate")
         assert state() == before
         receipt = base / ".template-hashes.json"
         version.write_bytes(b"0.1.0")

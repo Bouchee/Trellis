@@ -70,7 +70,7 @@ with tempfile.TemporaryDirectory() as folder:
         assert "Linux origin" in run("mem", "search", "Linux origin")
         run("session", "add", "--title", "Resumed " + device, "--no-commit")
         assert "Resumed " + device in run("mem", "search", "Resumed")
-        status = run("update", "--yes")
+        status = run("update")
         assert "No changes needed." in status, status
         final = dict(shared())
         assert all(final[k] == v for k, v in initial.items() if not k.startswith(".trellis/workspace/"))

@@ -81,18 +81,15 @@ enum Action {
         #[arg(value_parser=["create","start","archive","sync"])]
         event: String,
     },
-    /// Preview or apply project template updates.
+    /// Apply conflict-free project updates. Use --dry-run to preview.
     Update {
         /// Skip the persistent backup for ordinary, conflict-free updates.
-        #[arg(long, requires = "yes", conflicts_with_all = [
+        #[arg(long, conflicts_with_all = [
             "force", "migrate", "skip_all", "create_new", "allow_downgrade"
         ])]
         no_backup: bool,
         #[arg(long)]
         dry_run: bool,
-        /// Apply non-conflicting changes without an interactive prompt.
-        #[arg(short, long)]
-        yes: bool,
         #[arg(short, long)]
         force: bool,
         #[arg(short, long)]
@@ -455,12 +452,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         migrate,
         allow_downgrade,
         dry_run,
-        yes,
     } = cli.command
     {
-        if !(dry_run || yes || force || skip_all || create_new) {
-            return Err("Use --dry-run to preview or --yes to apply; resolve conflicts with --force, --skip-all or --create-new".into());
-        }
         let options = trellis_core::project::Preview {
             no_backup,
             force,

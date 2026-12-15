@@ -1,5 +1,6 @@
 """Real legacy project to native, stale backup guards and exact content recovery."""
 from pathlib import Path
+import hashlib
 import json
 import os
 import subprocess
@@ -30,6 +31,30 @@ with tempfile.TemporaryDirectory() as tmp:
     legacy = [Path(sys.argv[2]).resolve()]
     run(*legacy,"init","--yes","--user","alice",
         "--codex","--droid","--claude","--with-statusline")
+    if "--released-scripts" in sys.argv[3:]:
+        # Exercise the actual v0.6.17 bytes independently of the frozen generator.
+        repo = Path(__file__).resolve().parents[2]
+        commit = "833a5846d18ad7a5ccd8c41c876d89cc936f5fd9"
+        receipt = root / ".trellis/.template-hashes.json"
+        info = json.loads(receipt.read_bytes())
+        scripts = [".trellis/scripts/" + name + ".py"
+                   for name in ("task", "common/session_context", "common/task_store")]
+        scripts += [f".{host}/hooks/{hook}.py" for host in ("codex", "claude")
+                    for hook in ("inject-workflow-state", "session-start")]
+        for path in scripts:
+            body = subprocess.check_output(["git", "show", f"{commit}:{path}"], cwd=repo)
+            (root / path).write_bytes(body)
+            info["hashes"][path] = hashlib.sha256(body.replace(b"\r\n", b"\n")).hexdigest()
+        missing = info["hashes"].pop(".trellis/scripts/task.py")
+        receipt.write_text(json.dumps(info), encoding="utf8")
+        before = state()
+        assert "task.py" in run(exe, "update", "--migrate", fail=True)
+        assert state() == before
+        info["hashes"][".trellis/scripts/task.py"] = missing
+        receipt.write_text(json.dumps(info), encoding="utf8")
+        preview = run(exe, "update", "--migrate", "--dry-run")
+        assert "Blocked migration" not in preview, preview
+        assert all(f"retire {path} " in preview for path in scripts)
     # Only the fixture generator may use legacy tools. The native CLI gets an empty PATH.
     isolated = Path(tmp) / "empty-bin"
     isolated.mkdir()
@@ -44,8 +69,8 @@ with tempfile.TemporaryDirectory() as tmp:
         else:
             version.write_text(value)
         before = state()
-        for mode in ("--dry-run", "--yes"):
-            assert "<= 0.6.17" in run(exe, "update", "--migrate", mode, fail=True)
+        for mode in [("--dry-run",), ()]:
+            assert "<= 0.6.17" in run(exe, "update", "--migrate", *mode, fail=True)
         assert before == state() and not list(meta.glob(".backup-*"))
     for value in ("0.6.9", "0.6.17-beta.1", "0.6.17+build.1"):
         version.write_text(value)
@@ -60,7 +85,7 @@ with tempfile.TemporaryDirectory() as tmp:
     hook.write_text("modified")
     before = state()
     assert "Blocked migration" in run(exe,"update","--migrate","--dry-run")
-    run(exe,"update","--migrate","--yes",fail=True)
+    run(exe,"update","--migrate",fail=True)
     assert before == state()
     hook.write_bytes(saved)
     receipt=meta/".template-hashes.json"
@@ -76,7 +101,7 @@ with tempfile.TemporaryDirectory() as tmp:
     workflow.write_bytes(original+b"local edit")
     changed=state()
     assert "Blocked migration" in run(exe,"update","--migrate","--dry-run")
-    run(exe,"update","--migrate","--yes",fail=True)
+    run(exe,"update","--migrate",fail=True)
     assert state()==changed
     workflow.write_bytes(original)
     runtime = meta/".runtime"
@@ -106,8 +131,8 @@ with tempfile.TemporaryDirectory() as tmp:
     preview = run(exe,"update","--migrate","--dry-run")
     assert "Blocked migration" not in preview, preview[-1200:]
     assert before == state()
-    run(exe,"update","--yes",fail=True)
-    result = run(exe,"update","--migrate","--yes")
+    run(exe,"update",fail=True)
+    result = run(exe,"update","--migrate")
     backup = next(meta.glob(".backup-*"))
     digest = result.split("Restore SHA256: ")[1].strip()
     assert preview.count("[legacy marker]")==len(markers)
@@ -126,7 +151,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert cache not in json.loads(receipt.read_bytes())["hashes"]
     assert (root/cache).read_bytes()==b"opaque"
     after = state()
-    assert "No changes needed" in run(exe,"update","--yes")
+    assert "No changes needed" in run(exe,"update")
     assert after == state()
     restore = [exe,"restore-migration",backup.name,"--sha256",digest]
     run(*restore)
@@ -141,7 +166,7 @@ with tempfile.TemporaryDirectory() as tmp:
     for item in (custom,root/cache,malformed,kept):
         item.unlink()
     before = state()
-    result = run(exe,"update","--migrate","--yes")
+    result = run(exe,"update","--migrate")
     assert not (meta/"scripts").exists() and not kept.parent.exists()
     second = next(p for p in meta.glob(".backup-*") if p!=backup)
     run(exe,"restore-migration",second.name,"--sha256",result.split("Restore SHA256: ")[1].strip(),"--yes")
@@ -150,7 +175,7 @@ with tempfile.TemporaryDirectory() as tmp:
     (runtime/"sessions/update-check-local.marker").unlink()
     session = runtime/"sessions/codex_a.json"
     session.write_bytes(b'{"current_task":null}')
-    run(exe,"update","--migrate","--yes")
+    run(exe,"update","--migrate")
     shared = state()
     for device in ("first","second"):
         env["TRELLIS_STATE_HOME"] = str(Path(tmp)/device)

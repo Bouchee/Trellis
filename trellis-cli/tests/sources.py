@@ -60,7 +60,7 @@ with tempfile.TemporaryDirectory() as tmp:
     before = snapshot()
     assert "auto .trellis/spec/guide.md" in run("update", "--dry-run")
     assert before == snapshot()
-    run("update", "--yes")
+    run("update")
     assert guide.read_bytes() == b"next"
     assert (base / "workflow.md").read_bytes() == b"# Custom workflow"
     if (base/".format-version").exists():

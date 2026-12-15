@@ -60,7 +60,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert "not initialized" in preview(root, compare=True)
     run(root, binary, "init", "--codex", "--pi", "--yes", "--user", "alice")
     state = snapshot(root)
-    assert "--dry-run" in run(root, binary, "update", ok=False)
+    assert "No changes needed" in run(root, binary, "update")
     assert snapshot(root) == state
     clean = preview(root, compare=True)
     assert "Already up to date!" in clean and "0 hash repairs" in clean, clean

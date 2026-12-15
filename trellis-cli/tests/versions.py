@@ -44,15 +44,15 @@ with tempfile.TemporaryDirectory() as tmp:
     assert json.loads(run("version","--json"))["workspace"]["workflow"] == meta["workflow"]
     receipt = root/".trellis/.template-hashes.json"
     before = snapshot()
-    assert "without --migrate" in run("update", "--migrate", "--yes", fail=True)
+    assert "without --migrate" in run("update", "--migrate", fail=True)
     assert snapshot() == before
     for previous in ("0.6.16", "0.6.17"):
         # Exercise downgrade guards independently of the historical counter.
         version.write_text("999.0.0")
         before = snapshot()
-        assert "blocked" in run("update","--yes") and snapshot()==before
+        assert "blocked" in run("update") and snapshot()==before
         workflow.unlink()
-        assert "blocked" in run("update","--yes")
+        assert "blocked" in run("update")
         version.write_text(previous)
         data = json.loads(receipt.read_bytes())
         del data["hashes"][".trellis/.workflow-version"]
@@ -60,13 +60,13 @@ with tempfile.TemporaryDirectory() as tmp:
         before = snapshot()
         version.write_text("0.6.18")
         unsupported = snapshot()
-        assert "<= 0.6.17" in run("update", "--yes", "--allow-downgrade", fail=True)
+        assert "<= 0.6.17" in run("update", "--allow-downgrade", fail=True)
         assert snapshot() == unsupported
         version.write_text(previous)
         assert ".workflow-version" in run("update","--dry-run") and snapshot()==before
-        run("update","--yes","--no-backup")
+        run("update","--no-backup")
         assert workflow.read_text()==meta["workflow"] and version.read_text()==cli
-        assert "No changes needed" in run("update","--yes")
+        assert "No changes needed" in run("update")
     marker.unlink()
     receipt = root / ".trellis/.template-hashes.json"
     data = json.loads(receipt.read_bytes())
@@ -75,7 +75,7 @@ with tempfile.TemporaryDirectory() as tmp:
     before = snapshot()
     run("update", "--dry-run")
     assert snapshot() == before
-    run("update", "--yes")
+    run("update")
     assert marker.read_text() == str(meta["format"])
     for value in ("999", "invalid", ""):
         marker.write_text(value)

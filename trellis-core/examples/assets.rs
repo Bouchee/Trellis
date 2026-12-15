@@ -66,7 +66,21 @@ fn compile(root: &Path) -> Result<[(String, Vec<u8>); 2]> {
     let mut update = load(&src.join("update.json"))?;
     let versions = load(&root.join("versions.json"))?;
     let frozen: Value = serde_json::from_slice(&unpack(&root.join("legacy-templates.json.gz"))?)?;
-    let (ignore, scripts, workflows) = fingerprints(&frozen);
+    let (ignore, mut scripts, workflows) = fingerprints(&frozen);
+    // The frozen test fixture differs from the published v0.6.17 scripts.
+    let released: HashMap<String, String> =
+        serde_json::from_slice(&fs::read(src.join("v0.6.17-scripts.json"))?)?;
+    for (path, digest) in released {
+        let known = scripts[&path]
+            .as_array_mut()
+            .ok_or_else(|| format!("Unknown legacy script: {path}"))?;
+        if digest.len() != 64 || !digest.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(format!("Invalid SHA-256 for {path}").into());
+        }
+        if !known.contains(&json!(digest)) {
+            known.push(json!(digest));
+        }
+    }
     let source = versions["workflow_source"]
         .as_str()
         .and_then(|s| s.strip_prefix("trellis-workflows@"))

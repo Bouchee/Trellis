@@ -16,11 +16,18 @@ The archive installers use ~/.local/bin on macOS and Linux and %LOCALAPPDATA%\Tr
 
 Starting with 1.0.2-rc.1, run `trellis uninstall` from PATH on all three platforms. Keep the same TRELLIS_BIN_DIR if you used a custom destination. The uninstall command preserves rollback copies and project data. Windows schedules removal of the running executable after exit. If the file stays locked, a later install or uninstall in the same directory retries cleanup after checking its name, architecture and digest.
 
+## Updating workspaces
+
+Starting with 1.0.2-rc.2, remove `--yes` and `-y` from all `update` commands.
+Run `trellis update` in a native workspace or `trellis update --migrate` in a legacy workspace.
+Both commands apply changes immediately, including in scripts. Add `--dry-run` for a read-only preview.
+Unresolved conflicts stop the transaction before any update is applied.
+
 ## New workspaces
 
 Run `trellis init` for Codex or specify one or more platforms, such as `trellis init codex pi`. Names and flags can be mixed. The supported names are `codex`, `claude`, `droid`, `pi` and `antigravity`. Version 1.0.0 requires the older flag syntax and `--yes`. Older host directories are outside the native update set.
 
-Use `--yes` or `--skip-existing` for unattended initialization. Modified managed files are kept unless you explicitly approve replacement or use `--force`. Files outside Trellis ownership stay in place. Run `trellis context --mode default` and `trellis update --dry-run` to inspect it. Use `trellis update --yes` to apply non-conflicting changes. Add `--no-backup` to omit a persistent backup for ordinary updates. Migrations still require recovery data. Back up edited files before choosing a conflict policy. Legacy Python workspaces require a separate migration. Keep the old launcher available for those projects.
+Use `--yes` or `--skip-existing` for unattended initialization. Modified managed files are kept unless you explicitly approve replacement or use `--force`. Files outside Trellis ownership stay in place. Run `trellis context --mode default` and `trellis update --dry-run` to inspect it. Use `trellis update` to apply non-conflicting changes. Add `--no-backup` to omit a persistent backup for ordinary updates. Migrations still require recovery data. Back up edited files before choosing a conflict policy. Legacy Python workspaces require a separate migration. Keep the old launcher available for those projects.
 
 Install the CLI on each device. New native projects keep identity, sessions, tickets and channels outside the checkout. Run `trellis local-state` to see the active directory. It is keyed by canonical checkout path under %LOCALAPPDATA%/Trellis/runtime, ~/Library/Application Support/Trellis/runtime or $XDG_STATE_HOME/trellis/runtime (default ~/.local/state/trellis/runtime). TRELLIS_STATE_HOME overrides the parent directory. Moving a checkout changes its key.
 
@@ -30,7 +37,7 @@ Core commands and managed hooks run without Python or Node. Git operations requi
 
 ## Google Antigravity
 
-Build 1.0.2-rc.1 and put the resulting binary on PATH as `trellis` for each client. Verify `trellis --version` in the client environment. For an existing native 1.0.1 project, review `trellis update --dry-run` and apply `trellis update --yes` first.
+Build 1.0.2-rc.2 and put the resulting binary on PATH as `trellis` for each client. Verify `trellis --version` in the client environment. For an existing native 1.0.1 project, review `trellis update --dry-run` and apply `trellis update` first.
 
 Run `trellis init --antigravity` or `trellis init codex antigravity`. The IDE, CLI and App use shared `.agents/skills/` and the root `AGENTS.md`. Trellis leaves existing `.agent/skills/` files untouched. Start with `/trellis-start` and resume with `/trellis-continue`. These [skill commands replace deprecated workflows](https://antigravity.google/docs/migration/workflows-to-skills/). Trellis runs inline on Antigravity.
 
@@ -99,7 +106,7 @@ Migration retires legacy update-check and idle markers directly under .trellis/.
 Migration includes recognized CPython 3.12–3.14 caches for verified retiring scripts under .trellis/scripts, .codex/hooks and .factory/hooks. The preview lists directories eligible for removal, including .codex/skills. Only empty directories are removed. Unknown cache names, unsupported headers and custom files remain in place. Restore recreates removed directories and recovers retired files.
 
 
-Stop syncing the disposable copy, ensure each recipient's native CLI supports the same format, then run `trellis update --migrate --dry-run`. Review all changes including host hooks. Only an explicit `trellis update --migrate --yes` can retire legacy files. Modified or unconfirmed managed scripts block migration. Keep the printed backup name and manifest SHA-256 separately. Verify recovery with `trellis restore-migration .backup-NAME --sha256 DIGEST` and append --yes to restore. Changed live files or damaged backups stop restore. Keep .trellis/.backup-* private and outside synchronization. Old untracked custom scripts and optional status line scripts may remain.
+Stop syncing the disposable copy, ensure each recipient's native CLI supports the same format, then run `trellis update --migrate --dry-run`. Review all changes including host hooks. Run `trellis update --migrate` to apply the migration and back up retired files. Modified or unconfirmed managed scripts block migration. Keep the printed backup name and manifest SHA-256 separately. Verify recovery with `trellis restore-migration .backup-NAME --sha256 DIGEST` and append --yes to restore. Changed live files or damaged backups stop restore. Keep .trellis/.backup-* private and outside synchronization. Old untracked custom scripts and optional status line scripts may remain.
 
 ## Development
 
@@ -111,6 +118,8 @@ The legacy-fixtures feature builds a separate CLI from the frozen 0.6.17 resourc
 cargo build --locked
 cargo build --locked --features trellis-rs/legacy-fixtures --target-dir target/legacy
 python3 trellis-cli/tests/migrate_native.py target/debug/trellis-rs target/legacy/debug/trellis-rs
+# With the v0.6.17 commit available locally, repeat with the released scripts.
+python3 trellis-cli/tests/migrate_native.py target/debug/trellis-rs target/legacy/debug/trellis-rs --released-scripts
 ```
 
 Run `cargo run --locked --example assets -- --check` to verify the native bundles.

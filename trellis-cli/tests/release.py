@@ -172,10 +172,10 @@ with tempfile.TemporaryDirectory() as tmp:
         assert live.read_bytes()==previous
         assert {p:p.read_bytes() for p in project.rglob("*") if p.is_file()}==before
         print("PASS",run(live,"--version"),"->",rc.VERSION,"-> byte-identical rollback")
-        run(exe,"update","--yes","--no-backup")
+        run(exe,"update","--no-backup")
         assert (project/".trellis/.version").read_text()==rc.VERSION
         assert run(exe,"developer","get")=="alice"
-        assert "No changes needed" in run(exe,"update","--yes")
+        assert "No changes needed" in run(exe,"update")
         print("PASS independent workspace update and identity continuity")
     (folder/"manifest.json").write_bytes(files["manifest.json"]+b" ")
     assert subprocess.run(cmd,cwd=base,capture_output=True).returncode != 0

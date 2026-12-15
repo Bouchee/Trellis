@@ -56,7 +56,7 @@ def inspect_project():
         assert not re.search(rb"\bpython3?\s+(?:-X|[./]|-c)", data), name
     out = run("update", "--dry-run")
     assert "Already up to date!" in out, out
-    run("update", "--yes")
+    run("update")
     assert initial == tree(), (tools, set(initial) ^ set(tree()), out)
     return initial
 
@@ -169,7 +169,7 @@ with tempfile.TemporaryDirectory() as tmp:
     saved = version.read_bytes()
     version.write_bytes(b"999.0.0")
     before = tree()
-    assert "blocked" in run("update", "--yes") and before == tree()
+    assert "blocked" in run("update") and before == tree()
     version.write_bytes(saved)
     workflow = root / ".trellis/workflow.md"
     workflow.write_bytes(b"other device changes")
