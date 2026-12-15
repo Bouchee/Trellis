@@ -1,4 +1,5 @@
 //! Native task lifecycle. Persist portable repository-relative references.
+mod agent;
 mod archive;
 mod create;
 mod linear;
@@ -21,6 +22,37 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const TASKS: &str = ".trellis/tasks";
 #[cfg(test)]
 const SESSIONS: &str = ".trellis/.runtime/sessions";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum DispatchMode {
+    Inline,
+    SubAgent,
+}
+
+impl Store<'_> {
+    fn dispatch(&self, platform: &str) -> (DispatchMode, Option<String>) {
+        use DispatchMode::*;
+        let raw = &self.config[platform]["dispatch_mode"];
+        let configured = raw.as_str().map(|s| s.trim().to_ascii_lowercase());
+        let reason = match configured.as_deref() {
+            None if raw.is_null() => None,
+            Some("auto") => None,
+            Some("inline") => return (Inline, None),
+            Some("sub-agent") if platform == "antigravity" => Some("delegation unavailable"),
+            Some("sub-agent") => None,
+            _ => Some("invalid value"),
+        };
+        let mode = if reason.is_some() || platform == "antigravity" {
+            Inline
+        } else {
+            SubAgent
+        };
+        (
+            mode,
+            reason.map(|why| format!("{platform}.dispatch_mode: {why}. Using inline.")),
+        )
+    }
+}
 
 pub struct Store<'a> {
     root: &'a Path,

@@ -46,7 +46,7 @@ Every task has its own directory under `.trellis/tasks/{MM-DD-name}/` holding `t
 ```bash
 # Task lifecycle
 trellis task create "<title>" --description "<summary>" [--slug <name>] [--parent <dir>]
-trellis task start <name>          # set active task (session-scoped when available)
+trellis task start <name> --platform <platform>  # set active task (session-scoped when available)
 trellis task current --source      # show active task and source
 trellis task finish                # clear active task (triggers after_finish hooks)
 trellis task archive <name>        # move to archive/{year-month}/
@@ -122,11 +122,11 @@ trellis context --mode phase --step <X.Y>  # detailed guide for a workflow step
     [workflow-state:no_task]      → no active task; before Phase 1
     [workflow-state:task_error]   → active task record is unreadable; repair it before continuing
     [workflow-state:planning]     → all of Phase 1 (status='planning')
-    [workflow-state:planning-inline] → Codex inline variant of Phase 1
+    [workflow-state:planning-inline] → Inline variant of Phase 1
     [workflow-state:in_progress]  → Phase 2 + Phase 3.2-3.4
                                     (status stays 'in_progress' from
                                     trellis task start until trellis task archive)
-    [workflow-state:in_progress-inline] → Codex inline variant of Phase 2/3
+    [workflow-state:in_progress-inline] → Inline variant of Phase 2/3
     [workflow-state:completed]    → currently DEAD: cmd_archive flips
                                     status and moves the dir in the same
                                     call, so the resolver loses the
@@ -225,8 +225,8 @@ Sub-agent mode: curate `implement.jsonl` and `check.jsonl` as spec/research mani
 Apply the ASD-STE100 writing rules in step 1.1 to new or revised Trellis records. Include these rules in research briefs. Review changed planning text before start.
 [/workflow-state:planning]
 
-<!-- Per-turn breadcrumb: shown throughout Phase 1 when codex.dispatch_mode=inline.
-     Codex-only opt-in alternate to [workflow-state:planning]. The main agent
+<!-- Per-turn breadcrumb: shown throughout Phase 1 in inline mode.
+     Inline alternate to [workflow-state:planning]. The main agent
      edits code directly in Phase 2, so jsonl curation is skipped —
      the inline workflow loads `trellis-before-dev` instead of injecting JSONL
      into a sub-agent. -->
@@ -252,20 +252,20 @@ Apply the ASD-STE100 writing rules in step 1.1 to new or revised Trellis records
      therefore must cover every required step from implementation through
      commit, including Phase 3.3 spec update and Phase 3.4 commit. -->
 
-Every sub-agent dispatch prompt starts with `Active task: <task path from trellis task current>` before role-specific instructions. Codex uses `SubagentStart` with child-side context retrieval as a fallback.
+In sub-agent mode, every dispatch prompt starts with `Active task: <task path from trellis task current>` before role-specific instructions. Codex uses `SubagentStart` with child-side context retrieval as a fallback.
 
 [workflow-state:in_progress]
 Tools: `trellis-implement` / `trellis-research` are sub-agent types only (Task/Agent tool, NOT Skill; there is no skill by these names). `trellis-update-spec` is a skill. `trellis-check` exists as both; prefer the Agent form when verifying after code changes.
 Resume at the first unfinished step: `trellis-implement` -> `trellis-check` -> `trellis-update-spec` -> commit (3.4) -> `/trellis:finish-work`.
 Use existing evidence for completed steps. For a blocked check, follow step 2.2 before dispatching another worker.
-Main-session default: dispatch implement/check sub-agents. Sub-agent self-exemption: if already running as `trellis-implement`, do NOT spawn another `trellis-implement` or `trellis-check`; if already running as `trellis-check`, do NOT spawn another `trellis-check` or `trellis-implement`. Dispatch is main session only.
+Before dispatching implementation or checks, verify both manifests have curated entries. Complete step 1.3 if needed. Main-session default: dispatch implement/check sub-agents. Sub-agent self-exemption: if already running as `trellis-implement`, do NOT spawn another `trellis-implement` or `trellis-check`; if already running as `trellis-check`, do NOT spawn another `trellis-check` or `trellis-implement`. Dispatch is main session only.
 Dispatch prompt starts with `Active task: <task path from trellis task current>`. Read context: jsonl entries -> `prd.md` -> `design.md if present` -> `implement.md if present`.
 In each brief, name the task's entry point or artifact, input, expected result, and task evidence file. Tell each worker to load step 2.1 (implement) or 2.2 (check) with `trellis context --mode phase --step` and apply its evidence rules.
 Apply the writing rules in step 1.1 to all Trellis records through archive and journal entry. Include these rules in briefs for agents who write or review records.
 [/workflow-state:in_progress]
 
 <!-- Per-turn breadcrumb: shown while status='in_progress' when
-     codex.dispatch_mode=inline. Codex-only opt-in alternate to
+     the host runs inline. Alternate to
      [workflow-state:in_progress]. The main session edits code directly
      instead of dispatching sub-agents. -->
 
@@ -432,7 +432,7 @@ For other research, spawn the research sub-agent:
 
 [codex-inline]
 
-Do the research in the main session directly and write findings into `{TASK_DIR}/research/`. `codex-inline` is the explicit mode that keeps work in the main session.
+Do the research in the main session directly and write findings into `{TASK_DIR}/research/`.
 
 [/codex-inline]
 
@@ -514,10 +514,10 @@ While the request is pending, answer status questions or acknowledgements withou
 After explicit implementation approval of the current reviewed plan, activate it once:
 
 ```bash
-trellis task start <task-dir>
+trellis task start <task-dir> --platform <platform>
 ```
 
-For lightweight tasks, `prd.md` can be enough. For complex tasks, `prd.md`, `design.md`, and `implement.md` must exist and be reviewed before start. On sub-agent-dispatch platforms, `implement.jsonl` and `check.jsonl` must both have real curated entries before start. Runtime consumers tolerate missing or seed-only manifests for compatibility, but that tolerance is not a planning-ready state.
+For lightweight tasks, `prd.md` can be enough. For complex tasks, `prd.md`, `design.md`, and `implement.md` must exist and be reviewed before start. In sub-agent mode, `implement.jsonl` and `check.jsonl` must both have real curated entries before start. Runtime consumers tolerate missing or seed-only manifests for compatibility, but that tolerance is not a planning-ready state.
 
 After this command succeeds, the breadcrumb auto-switches to `[workflow-state:in_progress]`, and the rest of Phase 2 / 3 follows.
 
@@ -567,7 +567,7 @@ Use the existing validation record or `{TASK_DIR}/validation.md`. Follow step 1.
 Spawn the implement sub-agent:
 
 - **Agent type**: `trellis-implement`
-- **Task description**: Run `trellis context --mode phase --step 2.1`. Apply its evidence rules to the entry point or artifact named in this brief. Implement the reviewed task using `{TASK_DIR}/research/`, save the observations to the specified task file, and run project lint and type-check.
+- **Task description**: Run `trellis context --mode phase --step 2.1 --platform <platform>`. Apply its evidence rules to the entry point or artifact named in this brief. Implement the reviewed task using `{TASK_DIR}/research/`, save the observations to the specified task file, and run project lint and type-check.
 - **Dispatch prompt guard**: The prompt MUST start with `Active task: <task path>`, then tell the spawned agent it is already the `trellis-implement` sub-agent and must implement directly, not spawn another `trellis-implement` / `trellis-check`.
 
 The platform hook/plugin auto-handles:
@@ -580,7 +580,7 @@ The platform hook/plugin auto-handles:
 [codex-inline]
 
 1. Load the `trellis-before-dev` skill to read project guidelines
-2. Read `{TASK_DIR}/prd.md`, then `design.md` if present, then `implement.md` if present
+2. Run `trellis context --mode agent --role implement --task <task-dir> --platform <platform>`. Read only missing safe materials.
 3. Consult materials under `{TASK_DIR}/research/`
 4. Implement the reviewed task. Run the applicable checks above and save the observations to the task evidence file.
 5. Run project lint and type-check
@@ -609,14 +609,14 @@ Use the platform instructions below only for outstanding checks that can run.
 For independent verification, dispatch the check sub-agent:
 
 - **Agent type**: `trellis-check`
-- **Task description**: Run `trellis context --mode phase --step 2.2`. Repeat its applicable acceptance checks on the input and entry point or artifact named in this brief. Save your results in the specified task file. Review against specs and task artifacts, fix findings within scope, and run lint and type-check.
+- **Task description**: Run `trellis context --mode phase --step 2.2 --platform <platform>`. Repeat its applicable acceptance checks on the input and entry point or artifact named in this brief. Save your results in the specified task file. Review against specs and task artifacts, fix findings within scope, and run lint and type-check.
 - **Dispatch prompt guard**: The prompt MUST start with `Active task: <task path>`, then tell the spawned agent it is already the `trellis-check` sub-agent and must review/fix directly, not spawn another `trellis-check` / `trellis-implement`.
 
 [/Claude Code, codex-sub-agent, Droid, Pi]
 
 [codex-inline]
 
-For outstanding inline checks, load `trellis-check` and verify:
+For outstanding inline checks, run `trellis context --mode agent --role check --task <task-dir> --platform <platform>`. Read only missing safe materials. Then load `trellis-check` and verify:
 - Spec compliance
 - lint / type-check / tests
 - Cross-layer consistency (when changes span layers)

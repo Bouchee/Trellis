@@ -92,7 +92,10 @@ with tempfile.TemporaryDirectory() as tmp:
         assert b"Request Triage" in initial[entry] and b"ask only whether" not in initial[entry]
     assert b"trellis context" in initial[".agents/skills/trellis-start/SKILL.md"]
     claude = json.loads(initial[".claude/settings.json"])["hooks"]
+    droid = json.loads(initial[".factory/settings.json"])["hooks"]
     for event in ("startup", "resume", "clear", "compact"):
+        assert sum(bool(re.fullmatch(h["matcher"], event)) for h in droid["SessionStart"]) == 1
+    for event in ("startup", "resume", "clear", "compact", "fork"):
         matches = [h for h in claude["SessionStart"] if re.fullmatch(h["matcher"], event)]
         assert len(matches) == 1 and matches[0]["hooks"][0]["command"] == "trellis hook session-start --platform claude"
     assert "trellis hook inject-workflow-state --platform claude" in set(commands(claude["UserPromptSubmit"]))
@@ -133,7 +136,22 @@ with tempfile.TemporaryDirectory() as tmp:
         assert "Native task" in active and ref in active
         assert "<workflow-state>" in run("hook", "inject-workflow-state", "--platform", host, payload="{}")
     hook = ["hook", "inject-workflow-state", "--platform", "claude"]
-    assert "UserPromptSubmit" in run(*hook, payload="{}")
+    assert not run(*hook, payload="{}")  # already delivered by the loop
+    for host in ("codex", "claude", "droid"):
+        prompt = ("hook", "inject-workflow-state", "--platform", host)
+        event = ("hook", "session-start", "--platform", host)
+        for source in ("resume", "clear", "startup"):
+            run(*event, payload=json.dumps({"source": source}))
+            assert not run(*prompt, payload='{"prompt":"no-trellis"}')
+            assert "UserPromptSubmit" in run(*prompt, payload="{}")
+            for _ in range(9):
+                assert not run(*prompt, payload="{}")
+        assert "Status: in_progress" in run(*event, payload='{"source":"compact"}')
+        assert not run(*prompt, payload="{}")
+        assert "Status: no_task" in run(*prompt, context="another")
+        assert not run(*prompt, payload="{}")
+        assert run(*prompt, context="") and run(*prompt, context="")
+    run("hook", "session-start", "--platform", "claude")
     assert not run(*hook, payload="bad")
     assert not run(*hook, payload='{"prompt":"No-Trellis"}')
     assert run(*hook, payload='{"prompt":"no-trellis-other"}')
@@ -270,10 +288,35 @@ with tempfile.TemporaryDirectory() as tmp:
                 digests[tool + "/" + key] = hashlib.sha256(body).hexdigest()
             if key.endswith(".json"):
                 all_commands.update(commands(json.loads(body)))
+    # A single session can alternate between projects with identical idle prompts.
+    for tool in ("claude", "droid", "claude"):
+        root = base / tool
+        assert run(*hook, context="cross-project")
+        assert not run(*hook, context="cross-project")
+    cache = base / "device-state/workflow-state/v1/claude"
+    key = hashlib.sha256(b"cross-project").hexdigest()
+    record = cache / (key + ".json")
+    record.write_text("corrupt")
+    assert run(*hook, context="cross-project")
+    if os.name != "nt":
+        record.unlink()
+        sentinel = base / "sentinel"
+        sentinel.write_text("keep")
+        record.symlink_to(sentinel)
+        assert run(*hook, context="cross-project") and run(*hook, context="cross-project")
+        assert sentinel.read_text() == "keep"
+    if os.name != "nt":
+        alias = base/"alias-root"
+        alias.symlink_to(root, target_is_directory=True)
+        previous = env["TRELLIS_STATE_HOME"]
+        env["TRELLIS_STATE_HOME"] = str(alias/"leaked_state")
+        assert run(*hook, context="aliased-home")
+        assert not (root/"leaked_state").exists()
+        env["TRELLIS_STATE_HOME"] = previous
     for command in sorted(all_commands):
         argv = command.split()[1:]
         root = base / argv[argv.index("--platform") + 1]
-        output = run(*argv, payload=json.dumps({"session_id":"test","agent_type":"trellis-research",
+        output = run(*argv, context="smoke_"+hashlib.sha256(command.encode()).hexdigest(), payload=json.dumps({"session_id":"test","agent_type":"trellis-research",
                      "command":"trellis task current","tool_input":{"subagent_type":"trellis-research","prompt":"Project"}}))
         assert output, command
         if "statusline" not in command:
@@ -287,16 +330,66 @@ with tempfile.TemporaryDirectory() as tmp:
     config = json.loads((root / ".agents/hooks.json").read_text())["trellis"]
     for event, marker in [("SessionStart", "--platform antigravity"), ("PreInvocation", "<workflow-state>")]:
         args = config[event][0]["command"].split()[1:]
-        payload = json.dumps({"conversationId": "demo", "lastUserInput": "hello"})
+        payload = json.dumps({"conversationId": "demo", "invocationNum": 0, "lastUserInput": "hello"})
         output = run(*args, context="antigravity_demo", payload=payload)
         message = json.loads(output)["injectSteps"][0]["systemMessage"]["systemMessage"]
         assert marker in message
         if event == "SessionStart":
             assert "Run steps inline" in message and ".codex/agents/" not in message
-    assert not run(*args, context="antigravity_demo", payload=payload)
+    def invocation(seq):
+        return run(*args, context="antigravity_demo", payload=json.dumps({"conversationId": "demo", "invocationNum": seq}))
+    assert not invocation(1) and not invocation(2)
+    assert invocation(4) and invocation(0) and invocation(None) and invocation(None)
+    ag_ref = run("task", "create", "AG probe", "-d", "test", context="antigravity_demo")
+    record = root / ag_ref / "task.json"
+    saved = record.read_bytes()
+    assert "Status: planning" in invocation(0)
+    record.write_text("{")
+    assert "Status: task_error" in invocation(1)
+    assert "Status: task_error" in invocation(2)
+    record.write_bytes(saved)
+    assert "Status: planning" in invocation(3)
+    assert not invocation(4)
     assert run(*args, context="antigravity_other", payload='{"conversationId":"other"}')
     assert not run(*args, payload='{"lastUserInput":"no-trellis"}')
     assert len(all_commands) == 12, sorted(all_commands)
+    # Mixed hosts share manifests. The executing host decides whether to require them.
+    root = base / "mixed-dispatch"
+    root.mkdir()
+    run("init", *tools, "--user", "alice", "--yes")
+    config = root / ".trellis/config.yaml"
+    config.write_text("codex:\n  dispatch_mode: ' INLINE '\n")
+    ref = run("task", "create", "Mixed", "-d", "Verify platform selection")
+    assert (root/ref/"implement.jsonl").is_file()
+    for flags in ([], ["--platform", "claude"]):
+        result = subprocess.run(["trellis", "task", "start", ref, *flags], cwd=root, env=env, capture_output=True)
+        assert result.returncode and b"implement.jsonl" in result.stderr
+        assert json.loads((root/ref/"task.json").read_text())["status"] == "planning"
+    run("task", "start", ref, "--platform", "codex")
+    for tool in tools:
+        for setting in ("auto", "sub-agent", "' INLINE '", "bogus", "false", "''", "null"):
+            config.write_text(f"{tool}:\n  dispatch_mode: {setting}\n")
+            inline = tool == "antigravity" or setting not in ("auto", "sub-agent", "null")
+            args = ("--platform", tool)
+            phase = run("context", "--mode", "phase", "--step", "2.1", *args)
+            assert ("Spawn the implement sub-agent" in phase) == (not inline), (tool, setting)
+            assert f"task start <task-dir> --platform {tool}" in run("context", "--mode", "phase", "--step", "1.4", *args)
+            # Each matrix case starts a new host session to isolate prompt deduplication.
+            run("hook", "session-start", *args, payload="{}")
+            state = run("hook", "inject-workflow-state", *args,
+                        payload='{"conversationId":"dispatch","invocationNum":0}')
+            assert ("Do not dispatch implement" in state) == inline, (tool, setting, state)
+            if tool == "pi":
+                mode = json.loads(run("hook", "session-start", *args, payload="{}"))["dispatchMode"]
+                assert mode == ("inline" if inline else "sub-agent")
+    config.write_text("".join(f"{tool}:\n  dispatch_mode: inline\n" for tool in tools))
+    ref = run("task", "create", "Inline", "-d", "No manifests")
+    assert not list((root/ref).glob("*.jsonl"))
+    run("task", "start", ref, "--platform", "antigravity")
+    (root/".trellis/workflow.md").write_text("# Custom workflow")
+    config.write_text("codex:\n  dispatch_mode: bogus\n")
+    fallback = json.loads(run("hook", "inject-workflow-state", "--platform", "codex"))
+    assert "implementation.\ncodex.dispatch_mode:" in fallback["hookSpecificOutput"]["additionalContext"]
     print("PASS", len(tools), "platforms,", len(all_commands), "hook commands", flush=True)
     if len(sys.argv) > 2:
         Path(sys.argv[2]).write_bytes(json.dumps(digests, sort_keys=True, indent=2).encode())

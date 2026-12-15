@@ -47,25 +47,17 @@ pub(super) fn slug(title: &str, explicit: Option<String>, prefix: &str) -> Resul
 }
 
 impl Store<'_> {
-    fn codex_uses_manifests(&self) -> bool {
-        if !self.root.join(".codex").is_dir() {
-            return false;
-        }
-        match &self.config["codex"]["dispatch_mode"] {
-            Value::Null => true,
-            Value::String(mode) => matches!(
-                mode.trim().to_ascii_lowercase().as_str(),
-                "auto" | "sub-agent"
-            ),
-            _ => false,
-        }
-    }
-
     fn manifests(&self) -> bool {
-        [".claude", ".factory", ".pi"]
-            .iter()
-            .any(|p| self.root.join(p).is_dir())
-            || self.codex_uses_manifests()
+        [
+            ("claude", ".claude"),
+            ("codex", ".codex"),
+            ("droid", ".factory"),
+            ("pi", ".pi"),
+        ]
+        .iter()
+        .any(|(platform, dir)| {
+            self.root.join(dir).is_dir() && self.dispatch(platform).0 == DispatchMode::SubAgent
+        })
     }
 
     pub fn create(&self, args: Create) -> Result<String> {

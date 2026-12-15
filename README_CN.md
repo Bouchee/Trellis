@@ -11,6 +11,11 @@
 - **按 ASD-STE100 规则重写工作流文档。** 同一个概念使用同一个术语，每条指令只写一个主要动作。需求文档集中定义验收条件，设计和实施计划直接引用。
 - **新增土豆模式（Poteto Mode）。** 有多个可行方案时，用 `prototype` 在独立目录里做原型对比。开发复杂功能时，用 `feature` 先明确数据结构、接口和可以并行的工作。
 
+## 客户端最低适配版本
+
+Codex CLI ≥ 0.177.4、Factory Droid ≥ 1.34.0、Pi ≥ 1.10.0、Antigravity CLI ≥ 1.5.31。
+Claude Code ≥ 2.1.347 仅按官方文档适配。各端验证范围见[客户端说明](trellis-cli/README.md#client-coverage)。
+
 ## 安装
 
 从 [GitHub Releases](https://github.com/Bouchee/Trellis/releases) 下载对应的压缩包。完整解压后，在解压目录运行安装命令。

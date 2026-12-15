@@ -2,6 +2,7 @@
 //! participate in context injection. Never execute tool-input commands.
 use super::*;
 use crate::project::checked;
+use sha2::{Digest, Sha256};
 use std::io::Read;
 
 fn string(v: &Value) -> &str {
@@ -56,16 +57,16 @@ impl Store<'_> {
         } else {
             task["status"].as_str().unwrap_or("no_task")
         };
-        let mode = if platform == "antigravity"
-            || platform == "codex" && self.config["codex"]["dispatch_mode"] == "inline"
-        {
-            "-inline"
-        } else {
-            ""
-        };
+        let (mode, diagnostic) = self.dispatch(platform);
+        let inline = mode == DispatchMode::Inline && matches!(status, "planning" | "in_progress");
         let text = bounded(&checked(self.root, ".trellis/workflow.md")?, 2_000_000)?;
         let mut body = String::new();
-        for name in [format!("{status}{mode}"), status.into()] {
+        let name = if inline {
+            format!("{status}-inline")
+        } else {
+            status.to_owned()
+        };
+        {
             let mut active = false;
             for line in text.lines() {
                 if line.trim() == format!("[workflow-state:{name}]") {
@@ -80,12 +81,19 @@ impl Store<'_> {
                     body.push('\n');
                 }
             }
-            if !body.is_empty() {
-                break;
-            }
         }
         if body.is_empty() {
-            body = "Read .trellis/workflow.md and run trellis task current --source.".into()
+            body = if inline {
+                format!("Run inline. Check trellis task current --source. Load the next step with trellis context --mode phase --step <step> --platform {platform}. Require plan approval before implementation.")
+            } else {
+                "Read .trellis/workflow.md and run trellis task current --source.".into()
+            };
+        }
+        if let Some(message) = diagnostic {
+            if !body.ends_with('\n') {
+                body.push('\n');
+            }
+            body.push_str(&message);
         }
         Ok(format!(
             "<workflow-state>\nStatus: {status}\nTask: {}\n{}\n</workflow-state>",
@@ -155,6 +163,7 @@ impl Store<'_> {
         ));
         match platform {
             "antigravity" => body.push_str("Use /trellis-start or /trellis-continue. Run steps inline in this conversation.\n"),
+            _ if self.dispatch(platform).0 == DispatchMode::Inline => body.push_str("Run steps inline in this conversation.\n"),
             "codex" => body.push_str("Use .agents/skills/ for shared skills. Check .codex/agents/ for optional subagents when the current phase permits delegation.\n"),
             _ => {}
         }
@@ -178,59 +187,6 @@ impl Store<'_> {
         body.push_str("Use trellis context for workspace details and .trellis/workflow.md for the complete workflow.");
         body.push_str("\n</trellis-context>");
         body
-    }
-
-    fn agent_context(&self, dir: &str, role: &str) -> Result<String> {
-        let limits = &self.config["context_injection"];
-        let cap = |key: &str, default: usize| match limits[key].as_u64() {
-            Some(0) => usize::MAX,
-            Some(n) => n as usize,
-            None => default,
-        };
-        let total = cap("max_total_bytes", 131072);
-        let mut out = format!("Active task: {dir}\n");
-        let mut sources = vec![];
-        if role != "research" {
-            let file = checked(self.root, &format!("{dir}/{role}.jsonl"))?;
-            for row in bounded(&file, 1_048_576)?.lines() {
-                let Ok(item) = serde_json::from_str::<Value>(row) else {
-                    continue;
-                };
-                if let Some(key) = item["file"].as_str() {
-                    sources.push((normalize_rel_input(key), cap("max_file_bytes", 32768)));
-                }
-            }
-        }
-        for artifact in ["prd.md", "design.md", "implement.md"] {
-            sources.push((
-                format!("{dir}/{artifact}"),
-                cap("max_artifact_bytes", 65536),
-            ));
-        }
-        let mut seen = std::collections::BTreeSet::new();
-        for (key, limit) in sources {
-            if !seen.insert(key.clone()) {
-                continue;
-            }
-            let Ok(path) = checked(self.root, &key) else {
-                continue;
-            };
-            if !path.exists() {
-                continue;
-            }
-            let header = format!("\n## {key}\n");
-            if out.len() + header.len() > total {
-                break;
-            }
-            out += &header;
-            if path.is_file() {
-                let body = bounded(&path, limit.min(total - out.len()))?;
-                if out.len() + body.len() <= total {
-                    out += &body
-                }
-            }
-        }
-        Ok(out)
     }
 
     fn shell_ticket(&self, input: &Value) -> Result<Option<String>> {
@@ -268,6 +224,80 @@ impl Store<'_> {
             .map(|_| json!({"permission":"allow"}).to_string()))
     }
 
+    // The last project and last notice share one record per host session.
+    // Cache failures always favor replay over suppressing potentially lost context.
+    fn repeated_notice(&self, platform: &str, input: &Value, body: Option<&str>) -> Result<bool> {
+        let ag = platform == "antigravity";
+        let id = if ag {
+            string(&input["conversationId"]).to_owned()
+        } else {
+            std::env::var("TRELLIS_CONTEXT_ID").unwrap_or_default()
+        };
+        if id.trim().is_empty() || platform == "pi" {
+            return Ok(false);
+        }
+        let (home, root) = crate::state::notice_scope(self.root)?;
+        let key = format!(
+            "workflow-state/v1/{platform}/{:x}",
+            Sha256::digest(id.as_bytes())
+        );
+        let path = checked(&home, &format!("{key}.json"))?;
+        let lock_path = checked(&home, &format!("{key}.lock"))?;
+        let dir = path.parent().ok_or("Missing cache directory")?;
+        // Resolve existing ancestors before creating anything through a path alias.
+        let mut ancestor = dir;
+        while !ancestor.try_exists()? {
+            ancestor = ancestor.parent().ok_or("Missing cache parent")?;
+        }
+        let project = self.root.canonicalize()?;
+        if ancestor.canonicalize()?.starts_with(&project)
+            || dir
+                .components()
+                .any(|c| c == std::path::Component::ParentDir)
+        {
+            return Ok(false);
+        }
+        fs::create_dir_all(dir)?;
+        if dir.canonicalize()?.starts_with(project) {
+            return Ok(false);
+        }
+        let lock = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(lock_path)?;
+        lock.lock()?;
+        let old = bounded(&path, 1024)
+            .ok()
+            .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+            .unwrap_or_default();
+        let dirty = body.is_none();
+        let digest = body.map(|text| {
+            let inline = self.dispatch(platform).0 == DispatchMode::Inline;
+            format!("{:x}", Sha256::digest(json!([inline, text]).to_string()))
+        });
+        let mut next = json!({"v":1,"root":root,"digest":digest,"dirty":dirty});
+        let mut repeated = !dirty
+            && old["v"] == 1
+            && old["root"] == root
+            && old["dirty"] == false
+            && old["digest"] == next["digest"];
+        if ag {
+            let seq = input["invocationNum"].as_u64();
+            repeated &= seq.is_some()
+                && seq
+                    == old["lastInvocation"]
+                        .as_u64()
+                        .and_then(|n| n.checked_add(1));
+            next["lastInvocation"] = json!(seq);
+        }
+        if old != next {
+            write(&path, &serde_json::to_vec(&next)?)?;
+        }
+        Ok(repeated)
+    }
+
     pub fn platform_hook(
         &self,
         event: &str,
@@ -280,51 +310,78 @@ impl Store<'_> {
         if event == "inject-shell-session-context" {
             return self.shell_ticket(input);
         }
-        let state = self.current()?;
+        let tool = input
+            .get("tool_input")
+            .or_else(|| input.get("toolInput"))
+            .unwrap_or(input);
+        let prompt = string(&tool["prompt"]);
+        let explicit = (event == "inject-subagent-context")
+            .then_some(prompt)
+            .and_then(|prompt| {
+                prompt
+                    .lines()
+                    .next()
+                    .and_then(|l| l.strip_prefix("Active task:"))
+                    .map(str::trim)
+            });
+        // A valid explicit delegation does not depend on the parent session pointer.
+        let state = if explicit.is_some() {
+            Value::Null
+        } else {
+            match self.current() {
+                Ok(state) => state,
+                Err(_) if matches!(event, "inject-workflow-state" | "session-start") => {
+                    json!({"error":true})
+                }
+                Err(err) => return Err(err),
+            }
+        };
         let task = &state["current_task"];
         let dir = task["dir"].as_str();
-        if platform == "antigravity" {
-            let message = match event {
-                "session-start" => {
-                    let mut body = self.session_overview(platform, &state);
-                    if let Ok(id) = std::env::var("TRELLIS_CONTEXT_ID") {
-                        if !id.is_empty()
-                            && id
-                                .bytes()
-                                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
-                        {
-                            body.push_str(&format!("\nSet TRELLIS_CONTEXT_ID={id} for each Trellis command in this conversation."));
-                        }
-                    }
-                    body
-                }
-                "inject-workflow-state" => {
-                    let keyword = self.config["prompt_injection"]["skip_keyword"]
-                        .as_str()
-                        .unwrap_or("no-trellis");
-                    if skip(string(&input["lastUserInput"]), keyword) {
-                        return Ok(None);
-                    }
-                    let body = self.breadcrumb(platform, &state)?;
-                    // Injected steps persist across model calls in the same conversation.
-                    if let Some(id) = input["conversationId"].as_str().filter(|id| !id.is_empty()) {
-                        let key = session::hash(id);
-                        let path = checked(&self.runtime, &format!("antigravity/{key}"))?;
-                        let digest = session::hash(&body);
-                        if input["invocationNum"] != 0
-                            && fs::read_to_string(&path).ok().as_ref() == Some(&digest)
-                        {
-                            return Ok(None);
-                        }
-                        fs::create_dir_all(self.runtime.join("antigravity"))?;
-                        write(&path, digest.as_bytes())?;
-                    }
-                    body
-                }
-                _ => return Ok(None),
+        let ag = platform == "antigravity";
+        let keyword = self.config["prompt_injection"]["skip_keyword"]
+            .as_str()
+            .unwrap_or("no-trellis");
+        if event == "inject-workflow-state" {
+            let prompt = if ag { "lastUserInput" } else { "prompt" };
+            if skip(string(&input[prompt]), keyword) {
+                let _ = self.repeated_notice(platform, input, None);
+                return Ok(None);
+            }
+            let body = self.breadcrumb(platform, &state)?;
+            let cacheable = state.get("error").is_none().then_some(body.as_str());
+            if self
+                .repeated_notice(platform, input, cacheable)
+                .unwrap_or(false)
+            {
+                return Ok(None);
+            }
+            let response = if ag {
+                json!({"injectSteps":[{"systemMessage":{"systemMessage":body}}]})
+            } else {
+                envelope("UserPromptSubmit", &body)
             };
+            return Ok(Some(response.to_string()));
+        }
+        if event == "session-start" {
+            let _ = self.repeated_notice(platform, input, None);
+        }
+        if ag {
+            if event != "session-start" {
+                return Ok(None);
+            }
+            let mut body = self.session_overview(platform, &state);
+            if let Ok(id) = std::env::var("TRELLIS_CONTEXT_ID") {
+                if !id.is_empty()
+                    && id
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+                {
+                    body.push_str(&format!("\nSet TRELLIS_CONTEXT_ID={id} for each Trellis command in this conversation."));
+                }
+            }
             return Ok(Some(
-                json!({"injectSteps":[{"systemMessage":{"systemMessage":message}}]}).to_string(),
+                json!({"injectSteps":[{"systemMessage":{"systemMessage":body}}]}).to_string(),
             ));
         }
         let text = match event {
@@ -342,7 +399,16 @@ impl Store<'_> {
                 format!("{label}  {model}{usage}")
             }
             "session-start" => {
-                let body = self.session_overview(platform, &state);
+                let mut body = self.session_overview(platform, &state);
+                // Compaction can continue the current turn without another prompt event.
+                if platform != "pi" && input["source"] == "compact" {
+                    let notice = self.breadcrumb(platform, &state)?;
+                    if state.get("error").is_none() {
+                        let _ = self.repeated_notice(platform, input, Some(&notice));
+                    }
+                    body.push('\n');
+                    body.push_str(&notice);
+                }
                 let mut response = envelope("SessionStart", &body);
                 if platform == "codex" {
                     response["systemMessage"] = json!(format!(
@@ -351,6 +417,13 @@ impl Store<'_> {
                     ))
                 } else if platform == "pi" {
                     // Resolve the workflow and task from the same device-local session.
+                    response["skipKeyword"] = json!(keyword);
+                    response["dispatchMode"] =
+                        json!(if self.dispatch(platform).0 == DispatchMode::Inline {
+                            "inline"
+                        } else {
+                            "sub-agent"
+                        });
                     response["workflowState"] = json!(self.breadcrumb(platform, &state)?);
                     response["taskDir"] = json!(dir.filter(|_| state.get("error").is_none()));
                 } else {
@@ -358,21 +431,7 @@ impl Store<'_> {
                 }
                 response.to_string()
             }
-            "inject-workflow-state" => {
-                let keyword = self.config["prompt_injection"]["skip_keyword"]
-                    .as_str()
-                    .unwrap_or("no-trellis");
-                if skip(string(&input["prompt"]), keyword) {
-                    return Ok(None);
-                }
-                let body = self.breadcrumb(platform, &state)?;
-                envelope("UserPromptSubmit", &body).to_string()
-            }
             "inject-subagent-context" => {
-                let tool = input
-                    .get("tool_input")
-                    .or_else(|| input.get("toolInput"))
-                    .unwrap_or(input);
                 let raw = tool["subagent_type"]
                     .as_str()
                     .or_else(|| tool["agent_type"].as_str())
@@ -382,17 +441,9 @@ impl Store<'_> {
                 if !matches!(role, "implement" | "check" | "research") {
                     return Ok(None);
                 }
-                let prompt = string(&tool["prompt"]);
-                let explicit = prompt
-                    .lines()
-                    .next()
-                    .and_then(|l| l.strip_prefix("Active task: "))
-                    .map(str::trim);
                 let body = if let Some(task) = explicit.or(dir) {
-                    let Ok(name) = self.resolve(task) else {
-                        return Ok(None);
-                    };
-                    self.agent_context(&format!("{TASKS}/{name}"), role)?
+                    let data = self.agent_context(Some(task), role, platform)?;
+                    string(&data["body"]).to_owned()
                 } else if role == "research" {
                     self.breadcrumb(platform, &state)?
                 } else {
