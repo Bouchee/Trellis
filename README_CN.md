@@ -35,6 +35,8 @@ trellis init droid
 trellis init codex pi
 ```
 
+**以下命令需要 1.0.2-rc.1 源码构建版。** 使用 `trellis init --antigravity` 启用 Google Antigravity。与 Codex 共用项目时运行 `trellis init codex antigravity`。对于 1.0.1 项目，先用 `trellis update --dry-run` 预览变更，确认后运行 `trellis update --yes`，再添加 Antigravity。使用 `/trellis-start` 开始会话。如已有 `.agents/hooks.json`，请按[配置说明](trellis-cli/README.md#google-antigravity)手动合并钩子。
+
 以上是当前源码的用法。**已发布的 1.0.0** 请用 `trellis init --yes` 或 `trellis init --pi --yes`。旧参数可与平台名混用。重复初始化会保留已有平台。遇到已管理文件的改动时，交互式终端会询问是否覆盖，默认保留。使用 `--yes` 可跳过提示并保留本地文件。
 
 如需指定开发者，在初始化命令后加 `--user alice`，将 `alice` 换成你的名字。然后检查项目状态。

@@ -828,7 +828,7 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "trellis-core"
-version = "1.0.1"
+version = "1.0.2-rc.1"
 dependencies = [
  "chrono",
  "ed25519-dalek",
@@ -846,7 +846,7 @@ dependencies = [
 
 [[package]]
 name = "trellis-rs"
-version = "1.0.1"
+version = "1.0.2-rc.1"
 dependencies = [
  "clap",
  "serde_json",
