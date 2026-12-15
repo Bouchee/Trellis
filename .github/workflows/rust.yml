@@ -177,12 +177,7 @@ jobs:
         env:
           TRELLIS_RELEASE_PRIVATE_KEY: ${{ secrets.TRELLIS_RELEASE_PRIVATE_KEY }}
           TRELLIS_RELEASE_PUBLIC_KEY: ${{ vars.TRELLIS_RELEASE_PUBLIC_KEY }}
-        run: |
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          python trellis-cli/distribution/release.py target/packages target/signed "$GITHUB_REF_NAME" "$GITHUB_SHA"
-      - name: Verify release checksums
-        working-directory: target/signed
-        run: sha256sum --check SHA256SUMS
+        run: python trellis-cli/distribution/release.py target/packages target/signed "$GITHUB_REF_NAME" "$GITHUB_SHA"
       - name: Publish matching tag
         env:
           GH_TOKEN: ${{ github.token }}

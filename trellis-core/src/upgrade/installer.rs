@@ -120,6 +120,8 @@ pub fn install(key: Option<&str>) -> Result<()> {
     }
     let (dir, manage_path) = destination()?;
     fs::create_dir_all(&dir)?;
+    #[cfg(windows)]
+    cleanup_retired(&dir)?;
     let bin = checked(&dir, BIN)?;
     let receipt = checked(&dir, RECEIPT)?;
     if bin.try_exists()? {
@@ -153,13 +155,48 @@ pub fn install(key: Option<&str>) -> Result<()> {
 }
 
 #[cfg(windows)]
-fn remove_running(bin: &Path) -> Result<()> {
+const RETIRED: &str = ".trellis-retired-";
+
+#[cfg(windows)]
+fn cleanup_retired(dir: &Path) -> Result<()> {
+    if !dir.try_exists()? {
+        return Ok(());
+    }
+    for entry in fs::read_dir(dir)? {
+        let name = entry?.file_name();
+        let Some(name) = name.to_str() else { continue };
+        let Some((hash, id)) = name.strip_prefix(RETIRED).and_then(|s| s.split_once('.')) else {
+            continue;
+        };
+        if hash.len() != 64 || id.len() != 12 || !id.bytes().all(|c| c.is_ascii_alphanumeric()) {
+            continue;
+        }
+        // Only retry verified binaries. Never remove backups, links or modified files.
+        if install_bytes(dir, name)
+            .is_ok_and(|b| digest(&b) == hash && architecture(&b, "windows-amd64"))
+        {
+            let path = dir.join(name);
+            if let Err(err) = fs::remove_file(&path) {
+                if err.kind() != std::io::ErrorKind::NotFound {
+                    eprintln!("Cleanup still pending for {}: {err}", path.display());
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn remove_running(bin: &Path, hash: &str) -> Result<()> {
     use std::process::{Command, Stdio};
     let shell = PathBuf::from(env::var_os("SystemRoot").ok_or("Missing SystemRoot")?)
         .join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
     // Windows locks the running image. Only retry deletion of this unique retired file.
-    let retired =
-        NamedTempFile::new_in(bin.parent().ok_or("Missing bin directory")?)?.into_temp_path();
+    let retired = tempfile::Builder::new()
+        .prefix(&format!("{RETIRED}{hash}."))
+        .rand_bytes(12)
+        .tempfile_in(bin.parent().ok_or("Missing bin directory")?)?
+        .into_temp_path();
     fs::rename(bin, &retired)?;
     let child = Command::new(shell)
         .env("TRELLIS_RETIRED_FILE", retired.as_os_str())
@@ -190,11 +227,14 @@ pub fn uninstall() -> Result<()> {
     let (dir, manage_path) = destination()?;
     let bin = checked(&dir, BIN)?;
     let receipt = checked(&dir, RECEIPT)?;
+    #[cfg(windows)]
+    cleanup_retired(&dir)?;
     if bin.try_exists()? {
-        owned(&dir)?;
+        let _current = owned(&dir)?;
         #[cfg(windows)]
         if bin.canonicalize()? == env::current_exe()?.canonicalize()? {
-            remove_running(&bin)?;
+            remove_running(&bin, &digest(&_current))?;
+            println!("File cleanup is scheduled after exit. A later install or uninstall retries locked files.");
         } else {
             fs::remove_file(bin)?;
         }
