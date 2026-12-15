@@ -39,13 +39,15 @@ cat .trellis/spec/<package>/<layer>/index.md   # for each relevant layer
 Index files list the specific guideline docs to read when you actually start coding.
 
 ## Step 4: Decide next action
+Replace `<platform>` with the platform from the session hook. Without a hook, use the current client's name from `trellis context --help`.
+
 From Step 1 you know the current task and status. Check the task directory:
 
 - **Active task status `planning` + no `prd.md`** → Phase 1.1. Load the `trellis-brainstorm` skill.
 - **Active task status `planning` + `prd.md` exists** → stay in Phase 1. Lightweight tasks can be PRD-only; complex tasks need `design.md` + `implement.md`. Load the relevant Phase 1 step detail before `trellis task start`.
 - **Active task status `in_progress`** → Phase 2 step 2.1. Load the step detail:
   ```bash
-  trellis context --mode phase --step 2.1 --platform codex
+  trellis context --mode phase --step 2.1 --platform <platform>
   ```
 - **No active task, but user supplied a task ID, slug, or path** → resolve the task directory and check `<task-dir>/task.json` (run `trellis task list --json` or read `task.json`). Only when `status` is `in_progress`, bind it with `trellis task bind <task-dir>` and verify with `trellis task current`. When `status` is `planning`, do **NOT** run `trellis task start` (it bypasses 1.4 review); inspect its artifacts directly and stay in Phase 1.
 - **No active task** → classify first. For simple conversation / small task, ask only whether this turn should create a Trellis task. For complex work, ask whether you may create a Trellis task and enter planning. If the user says no, skip Trellis for this session.
