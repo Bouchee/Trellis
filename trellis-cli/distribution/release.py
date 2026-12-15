@@ -1,4 +1,4 @@
-"""Assemble signed release assets from two package jobs. No tagging or publishing."""
+"""Assemble signed release assets from native package jobs. No tagging or publishing."""
 from hashlib import sha256
 import io
 import json
@@ -15,7 +15,8 @@ ROOT = HERE.parents[1]
 VERSION = tomllib.loads((ROOT/"Cargo.toml").read_text("utf8"))["workspace"]["package"]["version"]
 META = json.loads((ROOT/"trellis-core/assets/versions.json").read_bytes())
 TARGETS = {"windows-amd64": ("trellis.exe", "install.ps1"),
-           "macos-arm64": ("trellis", "install.sh")}
+           "macos-arm64": ("trellis", "install.sh"),
+           "linux-amd64": ("trellis", "install.sh")}
 
 
 def checked_files(folder, platform, commit):
@@ -54,10 +55,13 @@ def signature(data):
 
 def pack(platform, files):
     stream = io.BytesIO()
-    if platform == "windows-amd64":
+    if platform != "linux-amd64":
         with zipfile.ZipFile(stream, "w") as archive:
             for name, data in sorted(files.items()):
-                archive.writestr(zipfile.ZipInfo(name), data, compress_type=zipfile.ZIP_DEFLATED)
+                entry = zipfile.ZipInfo(name)
+                entry.create_system = 3
+                entry.external_attr = (0o100755 if name in TARGETS[platform] else 0o100644) << 16
+                archive.writestr(entry, data, compress_type=zipfile.ZIP_DEFLATED)
         return "zip", stream.getvalue()
     with tarfile.open(fileobj=stream, mode="w:gz") as archive:
         for name, data in sorted(files.items()):

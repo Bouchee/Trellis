@@ -4,14 +4,15 @@ Download the matching archive from [GitHub Releases](https://github.com/Bouchee/
 
 | Package | Install from the extracted folder | Uninstall |
 | --- | --- | --- |
-| trellis-macos-arm64 (new signed archive) | `./trellis install` | `./trellis uninstall` |
+| trellis-macos-arm64 (ZIP starting at 1.0.2-rc.1) | `./trellis install` | `./trellis uninstall` |
 | trellis-macos-arm64 (1.0.0 or legacy installer) | `sh install.sh` | `sh install.sh uninstall` |
+| trellis-linux-amd64 (static tar.gz) | `./trellis install` | `./trellis uninstall` |
 | trellis-windows-amd64 (new signed ZIP) | `.\trellis.exe install` | `.\trellis.exe uninstall` |
 | trellis-windows-amd64 (1.0.0 or legacy installer) | `pwsh -NoProfile -File .\install.ps1` | `pwsh -NoProfile -File .\install.ps1 -Uninstall` |
 
 Run these commands from the complete extracted release folder. The native installer checks the manifest signature against the 1.0.0 Ed25519 public key, or an independently verified `--key` for another signer. Verify the archive before running any executable. Existing files require a matching installation receipt. Replacement keeps a rollback copy. On Windows the installer uses Windows PowerShell only to update the user PATH. It does not run a downloaded script or change execution policy.
 
-The installers use ~/.local/bin on macOS and %LOCALAPPDATA%\Trellis\bin on Windows. Set TRELLIS_BIN_DIR to an absolute directory to manage PATH yourself. Keep that setting for uninstall. The default macOS install adds ~/.local/bin to .zprofile and leaves that shared search path on uninstall. Restart the terminal and editor. Check `type -a trellis` or `Get-Command trellis -All` and `trellis --version` before using a project. Put the native binary first if an npm shim shadows it. GUI editors must inherit the same PATH.
+The archive installers use ~/.local/bin on macOS and Linux and %LOCALAPPDATA%\Trellis\bin on Windows. Set TRELLIS_BIN_DIR to an absolute directory to manage PATH yourself. Keep that setting for uninstall. The default installer adds ~/.local/bin to .zprofile on macOS or .profile on Linux. Uninstall keeps this shared search path. Restart the terminal and editor. Check `type -a trellis` or `Get-Command trellis -All` and `trellis --version` before using a project. Put the native binary first if an npm shim shadows it. GUI editors must inherit the same PATH.
 
 ## New workspaces
 
@@ -43,17 +44,19 @@ Use `trellis --version` for the program and `trellis version --json` for all thr
 - .trellis/.version records the CLI version that last initialized or updated the workspace. A CLI installation alone leaves existing projects untouched.
 - .trellis/.workflow-version records the workflow source and version, currently pstack-ste@1.3.1. Custom registry workflows use custom:ID.
 - Legacy migration accepts workspace versions up to and including 0.6.17. Script and receipt checks still apply. Native workspaces use `trellis update` without `--migrate`. Once migrated, use the new CLI for updates on every device. Old clients can misinterpret Rust versions as historical template releases and replay migrations.
-- Rust release tags use rust-v followed by the exact Cargo version. Release archives cover macOS ARM64 and Windows AMD64. Linux users can build from source with `cargo build --locked --release` and put `target/release/trellis-rs` on PATH as `trellis`. The Rust branch has no npm publishing workflow. Check the default branch separately before publishing a GitHub Release.
+- Prefix the exact Cargo version with `rust-v`. For example, use `rust-v1.0.2-rc.1`. Before pushing, check the tag policy and reviewers in the `rust-release` environment.
 
 ### Release procedure
 
 Build the signer with `cargo build --locked --example sign` before running the release or upgrade tests. Use the default Cargo target directory. Supply signing credentials only to the release step.
 
-A manual package run produces unsigned test artifacts. The draft job runs only on a pushed stable or RC tag matching the Cargo version, for example `rust-v1.0.0` or `rust-v1.0.0-rc.1`. Before tagging, review the candidate commit and its matching release notes under `distribution/notes/`. Restrict release tag creation and protect the GitHub environment `rust-release` with reviewer approval and trusted tag restrictions.
+A manual package run produces unsigned test artifacts. The publish job runs only on a pushed stable or RC tag matching the Cargo version, for example `rust-v1.0.0` or `rust-v1.0.0-rc.1`. Before tagging, review the candidate commit and its matching release notes under `distribution/notes/`. Restrict release tag creation and protect the GitHub environment `rust-release` with reviewer approval and trusted tag restrictions.
 
-Provision the Ed25519 PKCS#8 PEM as environment secret `TRELLIS_RELEASE_PRIVATE_KEY` and the independently confirmed lowercase 32-byte public key hex as environment variable `TRELLIS_RELEASE_PUBLIC_KEY`. Distribute the public key through a separate trusted channel. Do not use fixture keys. The release job checks both package manifests against the tagged commit, verifies the pinned key, signs the manifests and signs the exact archive checksum list. Signatures are lowercase hex. A missing or mismatched key stops the job.
+Provision the Ed25519 PKCS#8 PEM as environment secret `TRELLIS_RELEASE_PRIVATE_KEY` and the independently confirmed lowercase 32-byte public key hex as environment variable `TRELLIS_RELEASE_PUBLIC_KEY`. Distribute the public key through a separate trusted channel. Do not use fixture keys. The release job checks all three package manifests against the tagged commit, verifies the pinned key, signs the manifests and signs the exact archive checksum list. Signatures are lowercase hex. A missing or mismatched key stops the job.
 
-The draft contains a Windows ZIP, macOS tar.gz, SHA256SUMS and SHA256SUMS.sig. Verify the detached signature using the independent key and match the archive digest before running its installer. The draft stays unpublished until reviewed. Publish stable tags as regular releases and RC tags as pre-releases.
+After environment approval, CI publishes Windows AMD64 and macOS ARM64 ZIP files, one static Linux AMD64 tar.gz, SHA256SUMS and SHA256SUMS.sig. RC tags produce prereleases. Stable tags require a matching deployment policy. CI checks the static Linux binary and verifies the final package checksums.
+
+Verify the checksum signature with an independently trusted public key before installing. Ubuntu 20.04 and 26.04 on AMD64 use the same static tar.gz.
 
 ## Upgrade and migration previews
 
@@ -85,7 +88,7 @@ Stop syncing the disposable copy, ensure each recipient's native CLI supports th
 
 ## Development
 
-Build with `cargo build --locked`. The development binary is named trellis-rs. Run tests/portable.py with the executable path as its argument. Pushes and pull requests run tests only. Use the Trellis Rust manual workflow with packaging enabled or a matching Rust tag to produce the two archives. Newer pushes cancel obsolete test runs for the same ref.
+Build with `cargo build --locked`. The development binary is named trellis-rs. Run tests/portable.py with the executable path as its argument. Pushes and pull requests run tests only. Use the Trellis Rust manual workflow with packaging enabled or a matching Rust tag to produce the three platform builds. Newer pushes cancel obsolete test runs for the same ref.
 
 The legacy-fixtures feature builds a separate CLI from the frozen 0.6.17 resource bundles. To reproduce a migration test locally run these commands from the repository root (append .exe to executable paths on Windows).
 
