@@ -13,11 +13,11 @@ Trellis 把 AI 编程任务的上下文保存在项目仓库里。换个会话�
 | macOS ARM64 | `./trellis install` | `~/.local/bin` |
 | Windows AMD64 | `.\trellis.exe install` | `%LOCALAPPDATA%\Trellis\bin` |
 
-以上命令适用于包含 `install` 子命令的新版签名包。请在完整解压的目录中运行。安装程序会验证签名清单和程序摘要，默认更新当前用户的 PATH。卸载时在解压目录运行 `./trellis uninstall`（macOS）或 `.\trellis.exe uninstall`（Windows）。
+以上命令适用于包含 `install` 子命令的新版签名包。请在完整解压的目录中运行。安装程序会验证签名清单和程序摘要，默认更新当前用户的 PATH。从 1.0.2-rc.1 开始可直接运行 `trellis uninstall`。1.0.1 卸载时在解压目录运行 `./trellis uninstall`（macOS）或 `.\trellis.exe uninstall`（Windows）。
 
 从 1.0.2-rc.1 起，请在[发行页面](https://github.com/Bouchee/Trellis/releases)选择对应版本。macOS ARM64 和 Windows AMD64 使用 ZIP。Ubuntu 20.04 和 26.04 的 AMD64 设备共用同一份 Linux 静态 tar.gz。
 
-- 当前用户安装：解压 tar.gz，在解压目录执行 `./trellis install`。卸载执行 `./trellis uninstall`。
+- 当前用户安装：解压 tar.gz，在解压目录执行 `./trellis install`。卸载执行 `trellis uninstall`。
 
 **已发布的 1.0.0** 仍使用 `sh install.sh`（macOS）或 `pwsh -NoProfile -File .\install.ps1`（Windows）。Windows 脚本受本机执行策略限制。
 

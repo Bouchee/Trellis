@@ -14,6 +14,8 @@ Run these commands from the complete extracted release folder. The native instal
 
 The archive installers use ~/.local/bin on macOS and Linux and %LOCALAPPDATA%\Trellis\bin on Windows. Set TRELLIS_BIN_DIR to an absolute directory to manage PATH yourself. Keep that setting for uninstall. The default installer adds ~/.local/bin to .zprofile on macOS or .profile on Linux. Uninstall keeps this shared search path. Restart the terminal and editor. Check `type -a trellis` or `Get-Command trellis -All` and `trellis --version` before using a project. Put the native binary first if an npm shim shadows it. GUI editors must inherit the same PATH.
 
+Starting with 1.0.2-rc.1, run `trellis uninstall` from PATH on all three platforms. Keep the same TRELLIS_BIN_DIR if you used a custom destination. The uninstall command preserves rollback copies and project data.
+
 ## New workspaces
 
 Run `trellis init` for Codex or specify one or more platforms, such as `trellis init codex pi`. Names and flags can be mixed. The supported names are `codex`, `claude`, `droid`, `pi` and `antigravity`. Version 1.0.0 requires the older flag syntax and `--yes`. Older host directories are outside the native update set.
@@ -52,7 +54,7 @@ Build the signer with `cargo build --locked --example sign` before running the r
 
 A manual package run produces unsigned test artifacts. The publish job runs only on a pushed stable or RC tag matching the Cargo version, for example `rust-v1.0.0` or `rust-v1.0.0-rc.1`. Before tagging, review the candidate commit and its matching release notes under `distribution/notes/`. Restrict release tag creation and protect the GitHub environment `rust-release` with reviewer approval and trusted tag restrictions.
 
-Provision the Ed25519 PKCS#8 PEM as environment secret `TRELLIS_RELEASE_PRIVATE_KEY` and the independently confirmed lowercase 32-byte public key hex as environment variable `TRELLIS_RELEASE_PUBLIC_KEY`. Distribute the public key through a separate trusted channel. Do not use fixture keys. The release job checks all three package manifests against the tagged commit, verifies the pinned key, signs the manifests and signs the exact archive checksum list. Signatures are lowercase hex. A missing or mismatched key stops the job.
+Provision the Ed25519 PKCS#8 PEM as environment secret `TRELLIS_RELEASE_PRIVATE_KEY` and the independently confirmed lowercase 32-byte public key hex as environment variable `TRELLIS_RELEASE_PUBLIC_KEY`. Distribute the public key through a separate trusted channel. Do not use fixture keys. The release entry point rejects a public key that differs from the installer trust anchor. The release job checks all three package manifests against the tagged commit, verifies the pinned key, signs the manifests and signs the exact archive checksum list. Signatures are lowercase hex. A missing or mismatched key stops the job.
 
 After environment approval, CI publishes Windows AMD64 and macOS ARM64 ZIP files, one static Linux AMD64 tar.gz, SHA256SUMS and SHA256SUMS.sig. RC tags produce prereleases. Stable tags require a matching deployment policy. CI checks the static Linux binary and verifies the final package checksums.
 
