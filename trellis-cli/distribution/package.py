@@ -19,6 +19,12 @@ data = binary.read_bytes()
 if windows:
     offset, = struct.unpack_from("<I", data, 0x3C)
     assert data[:2] == b"MZ" and data[offset:offset + 6] == b"PE\0\0\x64\x86", "Expected PE AMD64"
+elif sys.platform == "linux":
+    if data[:6] != b"\x7fELF\x02\x01" or data[18:20] != b"\x3e\x00":
+        raise ValueError("Expected Linux x86-64 ELF")
+    headers = subprocess.check_output(["readelf", "-l", "-d", binary], text=True)
+    if "INTERP" in headers or "NEEDED" in headers:
+        raise ValueError("Linux release binary must be static")
 else:
     assert sys.platform == "darwin" and platform.machine() == "arm64"
     assert struct.unpack_from("<II", data) == (0xFEEDFACF, 0x0100000C), "Expected Mach-O ARM64"
@@ -38,7 +44,7 @@ with tempfile.TemporaryDirectory() as tmp:
         raise SystemExit("Rust tag does not match the binary")
     manifest = {
         "schema": 1, "version": info["cli"], "format": info["format"], "workflow": info["workflow"],
-        "platform": "windows-amd64" if windows else "macos-arm64",
+        "platform": "windows-amd64" if windows else ("linux-amd64" if sys.platform == "linux" else "macos-arm64"),
         "commit": commit, "filename": name, "size": len(data), "sha256": checksum,
     }
     (dest / "manifest.json").write_bytes((json.dumps(manifest, sort_keys=True, indent=2) + "\n").encode())

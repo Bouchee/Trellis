@@ -19,6 +19,14 @@ fn hex(data: &[u8]) -> String {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     match env::args().nth(1).as_deref() {
+        Some("--check-release-key") => {
+            if env::var("TRELLIS_RELEASE_PUBLIC_KEY")?
+                != trellis_core::upgrade::installer::RELEASE_KEY
+            {
+                return Err("Release public key differs from the installer trust anchor".into());
+            }
+            return Ok(());
+        }
         Some("--test-key") => {
             let mut seed = [0u8; 32];
             getrandom::fill(&mut seed).map_err(|_| "Random key generation failed")?;

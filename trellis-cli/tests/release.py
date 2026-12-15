@@ -11,6 +11,7 @@ import sys
 import tarfile
 import tempfile
 import zipfile
+from unittest.mock import patch
 
 source = Path(sys.argv[1]).resolve()
 script = Path(__file__).resolve().parents[1]/"distribution/release.py"
@@ -36,10 +37,22 @@ with tempfile.TemporaryDirectory() as tmp:
     shutil.copytree(source,folder)
     files = rc.checked_files(folder,platform,commit)
     os.environ["TRELLIS_RELEASE_PRIVATE_KEY"], os.environ["TRELLIS_RELEASE_PUBLIC_KEY"] = keys
+    # A valid disposable key must never pass the production trust check.
+    try:
+        rc.assemble(base, base/"rejected", tag, commit)
+    except ValueError as error:
+        assert "Release public key" in str(error)
+        assert not (base/"rejected").exists()
+    else:
+        raise AssertionError("Disposable key passed production release validation")
     files["manifest.sig"] = rc.signature(files["manifest.json"])
     ext, payload = rc.pack(platform,files)
+    assert ext == ("tar.gz" if platform == "linux-amd64" else "zip")
     if ext == "zip":
         with zipfile.ZipFile(io.BytesIO(payload)) as archive:
+            if platform == "macos-arm64":
+                for item in (name, installer):
+                    assert (archive.getinfo(item).external_attr >> 16) & 0o777 == 0o755
             assert {n:archive.read(n) for n in archive.namelist()} == files
     else:
         with tarfile.open(fileobj=io.BytesIO(payload)) as archive:
@@ -82,8 +95,29 @@ with tempfile.TemporaryDirectory() as tmp:
         receipt.write_text(hashlib.sha256(live.read_bytes()).hexdigest())
         invoke(*install_args)
         assert live.read_bytes() == files[name]
-        invoke("uninstall")
+        if platform == "windows-amd64":
+            prefix = ".trellis-retired-" + manifest["sha256"] + "."
+            stale = target / (prefix + "abcdef123456")
+            modified = target / (prefix + "abcdef123457")
+            stale.write_bytes(files[name])
+            modified.write_bytes(b"keep me")
+            with stale.open("rb"):
+                invoke(*install_args)
+                assert stale.exists()
+            invoke(*install_args)
+            assert not stale.exists() and modified.read_bytes() == b"keep me"
+        preserved = set(target.iterdir()) - {live, receipt}
+        if platform == "windows-amd64":
+            stale.write_bytes(files[name])
+        subprocess.run([live, "uninstall"], cwd=base, env=env, check=True, timeout=30)
         assert not live.exists() and not receipt.exists()
+        if platform == "windows-amd64":
+            import time
+            for _ in range(120):
+                if set(target.iterdir()) == preserved:
+                    break
+                time.sleep(0.1)
+            assert set(target.iterdir()) == preserved, list(target.iterdir())
         if platform != "windows-amd64":
             home = base.resolve() / "home"
             home.mkdir()
@@ -175,14 +209,17 @@ with tempfile.TemporaryDirectory() as tmp:
         (alternate/"SHA256SUMS").write_bytes(f"{fake['sha256']}  {other_name}\n".encode())
         (alternate/"BUILD.txt").write_text(commit)
     output = base/"assets"
-    for wrong_tag, wrong_commit in ((tag+"-wrong",commit),(tag,"f"*40)):
-        try:
-            rc.assemble(base,output,wrong_tag,wrong_commit)
-        except ValueError:
-            assert not output.exists()
-        else:
-            raise AssertionError("Accepted mismatched candidate metadata")
-    rc.assemble(base,output,tag,commit)
+    # This fixture uses a disposable key and a synthetic checkout.
+    with patch.object(rc, "check_release_identity") as identity:
+        for wrong_tag, wrong_commit in ((tag+"-wrong",commit),(tag,"f"*40)):
+            try:
+                rc.assemble(base,output,wrong_tag,wrong_commit)
+            except ValueError:
+                assert not output.exists()
+            else:
+                raise AssertionError("Accepted mismatched candidate metadata")
+        rc.assemble(base,output,tag,commit)
+        identity.assert_called_with(commit)
     sums = (output/"SHA256SUMS").read_bytes()
     assert len(sums.splitlines()) == len(rc.TARGETS) and rc.signature(sums) == (output/"SHA256SUMS.sig").read_bytes()
     for line in sums.decode().splitlines():

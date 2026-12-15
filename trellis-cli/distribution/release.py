@@ -1,7 +1,8 @@
-"""Assemble signed release assets from two package jobs. No tagging or publishing."""
+"""Assemble signed release assets from native package jobs. No tagging or publishing."""
 from hashlib import sha256
 import io
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -15,7 +16,8 @@ ROOT = HERE.parents[1]
 VERSION = tomllib.loads((ROOT/"Cargo.toml").read_text("utf8"))["workspace"]["package"]["version"]
 META = json.loads((ROOT/"trellis-core/assets/versions.json").read_bytes())
 TARGETS = {"windows-amd64": ("trellis.exe", "install.ps1"),
-           "macos-arm64": ("trellis", "install.sh")}
+           "macos-arm64": ("trellis", "install.sh"),
+           "linux-amd64": ("trellis", "install.sh")}
 
 
 def checked_files(folder, platform, commit):
@@ -54,10 +56,13 @@ def signature(data):
 
 def pack(platform, files):
     stream = io.BytesIO()
-    if platform == "windows-amd64":
+    if platform != "linux-amd64":
         with zipfile.ZipFile(stream, "w") as archive:
             for name, data in sorted(files.items()):
-                archive.writestr(zipfile.ZipInfo(name), data, compress_type=zipfile.ZIP_DEFLATED)
+                entry = zipfile.ZipInfo(name)
+                entry.create_system = 3
+                entry.external_attr = (0o100755 if name in TARGETS[platform] else 0o100644) << 16
+                archive.writestr(entry, data, compress_type=zipfile.ZIP_DEFLATED)
         return "zip", stream.getvalue()
     with tarfile.open(fileobj=stream, mode="w:gz") as archive:
         for name, data in sorted(files.items()):
@@ -68,11 +73,26 @@ def pack(platform, files):
     return "tar.gz", stream.getvalue()
 
 
+def check_release_identity(commit):
+    result = subprocess.run([SIGNER, "--check-release-key"], capture_output=True)
+    if result.returncode:
+        raise ValueError("Release public key missing or inconsistent with installer")
+    env = os.environ.copy()
+    env.pop("TRELLIS_RELEASE_PRIVATE_KEY", None)
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, env=env, text=True)
+    if head.strip() != commit:
+        raise ValueError("Checked-out commit differs from the release commit")
+
+
 def assemble(source, output, tag, commit):
     if tag != "rust-v"+VERSION or not re.fullmatch(r"\d+\.\d+\.\d+(?:-rc\.[1-9]\d*)?", VERSION):
         raise ValueError("Expected matching release tag")
     if not re.fullmatch("[a-f0-9]{40}",commit):
         raise ValueError("Invalid source commit")
+    notes = HERE/"notes"/f"{tag}.md"
+    if not notes.is_file() or not notes.read_text("utf8").strip():
+        raise ValueError("Missing release notes")
+    check_release_identity(commit)
     packages = {p: checked_files(source/("trellis-"+p),p,commit) for p in TARGETS}
     assets = {}
     for platform, files in packages.items():
@@ -85,6 +105,9 @@ def assemble(source, output, tag, commit):
     output.mkdir(parents=True,exist_ok=False)
     for name,data in assets.items():
         (output/name).write_bytes(data)
+    for name, data in assets.items():
+        if (output/name).read_bytes() != data:
+            raise ValueError(f"Written release asset differs from signed content: {name}")
 
 
 if __name__ == "__main__":
