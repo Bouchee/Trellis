@@ -92,4 +92,5 @@ def assemble(source, output, tag, commit):
 
 
 if __name__ == "__main__":
+    subprocess.run([SIGNER, "--check-release-key"], check=True)
     assemble(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], sys.argv[4])

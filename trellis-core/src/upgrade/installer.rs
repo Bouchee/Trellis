@@ -2,7 +2,7 @@
 use super::*;
 use std::{env, path::PathBuf};
 
-const RELEASE_KEY: &str = "b8b6d0874b496fb5f25ef766daf5a34c365cc127ef9ec20b59b234e27750a285";
+pub const RELEASE_KEY: &str = "b8b6d0874b496fb5f25ef766daf5a34c365cc127ef9ec20b59b234e27750a285";
 
 fn destination() -> Result<(PathBuf, bool)> {
     let custom = env::var_os("TRELLIS_BIN_DIR").filter(|p| !p.is_empty());
@@ -152,15 +152,53 @@ pub fn install(key: Option<&str>) -> Result<()> {
     Ok(())
 }
 
+#[cfg(windows)]
+fn remove_running(bin: &Path) -> Result<()> {
+    use std::process::{Command, Stdio};
+    let shell = PathBuf::from(env::var_os("SystemRoot").ok_or("Missing SystemRoot")?)
+        .join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
+    // Windows locks the running image. Only retry deletion of this unique retired file.
+    let retired =
+        NamedTempFile::new_in(bin.parent().ok_or("Missing bin directory")?)?.into_temp_path();
+    fs::rename(bin, &retired)?;
+    let child = Command::new(shell)
+        .env("TRELLIS_RETIRED_FILE", retired.as_os_str())
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            r#"
+for ($i = 0; $i -lt 100; $i++) {
+    try { [IO.File]::Delete($env:TRELLIS_RETIRED_FILE); exit 0 }
+    catch { Start-Sleep -Milliseconds 100 }
+}
+exit 1
+"#,
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn();
+    if let Err(err) = child {
+        fs::rename(&retired, bin)?;
+        return Err(err.into());
+    }
+    Ok(())
+}
+
 pub fn uninstall() -> Result<()> {
     let (dir, manage_path) = destination()?;
     let bin = checked(&dir, BIN)?;
     let receipt = checked(&dir, RECEIPT)?;
     if bin.try_exists()? {
         owned(&dir)?;
+        #[cfg(windows)]
         if bin.canonicalize()? == env::current_exe()?.canonicalize()? {
-            return Err("Run uninstall from a separate extracted release archive".into());
+            remove_running(&bin)?;
+        } else {
+            fs::remove_file(bin)?;
         }
+        #[cfg(unix)]
         fs::remove_file(bin)?;
         fs::remove_file(receipt)?;
     }

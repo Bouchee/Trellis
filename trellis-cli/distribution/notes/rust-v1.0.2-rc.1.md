@@ -12,7 +12,7 @@
 | Windows AMD64 | trellis-1.0.2-rc.1-windows-amd64.zip | `.\trellis.exe install` |
 | Linux AMD64 | trellis-1.0.2-rc.1-linux-amd64.tar.gz | `./trellis install` |
 
-Ubuntu 20.04 和 26.04 共用 Linux AMD64 静态 tar.gz。默认安装到 ~/.local/bin，卸载用 `./trellis uninstall`。macOS 程序未经 Apple 公证，Windows 程序未经 Authenticode 签名。
+Ubuntu 20.04 和 26.04 共用 Linux AMD64 静态 tar.gz。默认安装到 ~/.local/bin，安装后可直接运行 `trellis uninstall` 卸载。macOS 程序未经 Apple 公证，Windows 程序未经 Authenticode 签名。
 
 ## 启用 Antigravity
 

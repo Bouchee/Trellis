@@ -23,7 +23,7 @@ enum Action {
         #[arg(long)]
         key: Option<String>,
     },
-    /// Remove the current user's installation from a separate extracted archive.
+    /// Remove the current user's managed installation.
     #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     Uninstall,
     /// Check an offline signed update or rollback copy. Pass --yes to install.

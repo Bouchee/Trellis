@@ -36,6 +36,8 @@ with tempfile.TemporaryDirectory() as tmp:
     shutil.copytree(source,folder)
     files = rc.checked_files(folder,platform,commit)
     os.environ["TRELLIS_RELEASE_PRIVATE_KEY"], os.environ["TRELLIS_RELEASE_PUBLIC_KEY"] = keys
+    # A valid disposable key must never pass the production trust check.
+    assert subprocess.run([rc.SIGNER, "--check-release-key"], capture_output=True).returncode != 0
     files["manifest.sig"] = rc.signature(files["manifest.json"])
     ext, payload = rc.pack(platform,files)
     assert ext == ("tar.gz" if platform == "linux-amd64" else "zip")
@@ -86,8 +88,16 @@ with tempfile.TemporaryDirectory() as tmp:
         receipt.write_text(hashlib.sha256(live.read_bytes()).hexdigest())
         invoke(*install_args)
         assert live.read_bytes() == files[name]
-        invoke("uninstall")
+        preserved = set(target.iterdir()) - {live, receipt}
+        subprocess.run([live, "uninstall"], cwd=base, env=env, check=True, timeout=30)
         assert not live.exists() and not receipt.exists()
+        if platform == "windows-amd64":
+            import time
+            for _ in range(120):
+                if set(target.iterdir()) == preserved:
+                    break
+                time.sleep(0.1)
+            assert set(target.iterdir()) == preserved, list(target.iterdir())
         if platform != "windows-amd64":
             home = base.resolve() / "home"
             home.mkdir()
