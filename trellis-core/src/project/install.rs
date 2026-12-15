@@ -1,15 +1,19 @@
 use super::*;
 use std::io::Write;
 
-pub(super) fn hashes(root: &Path) -> Result<Value> {
+pub(super) fn receipt(root: &Path) -> Result<Value> {
     let path = checked(root, RECEIPT)?;
     if path.try_exists()? {
         let data: Value = serde_json::from_slice(&fs::read(path)?)?;
         if data["__version"] == 2 && data["hashes"].is_object() {
-            return Ok(data["hashes"].clone());
+            return Ok(data);
         }
     }
-    Ok(json!({}))
+    Ok(json!({"__version":2,"hashes":{}}))
+}
+
+pub(super) fn hashes(root: &Path) -> Result<Value> {
+    Ok(receipt(root)?["hashes"].take())
 }
 
 fn identity(files: &mut Files, root: &Path, name: &str) -> Result<()> {
@@ -204,7 +208,12 @@ pub(super) fn apply(
     user: Option<&str>,
     replace_spec: bool,
 ) -> Result<usize> {
-    let mut tracked = hashes(root)?;
+    let mut receipt = receipt(root)?;
+    // Record selection separately because the user may already own hooks.json.
+    if files.contains_key(".agents/hooks.json") {
+        receipt["antigravity"] = json!(true);
+    }
+    let tracked = &mut receipt["hashes"];
     if replace_spec {
         tracked
             .as_object_mut()
@@ -272,10 +281,7 @@ pub(super) fn apply(
         writes.insert(key, text);
     }
     let count = tracked.as_object().ok_or("Invalid hash manifest")?.len();
-    writes.insert(
-        RECEIPT.into(),
-        serde_json::to_string_pretty(&json!({"__version":2,"hashes":tracked}))?,
-    );
+    writes.insert(RECEIPT.into(), serde_json::to_string_pretty(&receipt)?);
     let state = crate::state::initial(root)?;
     let mut local_identity = None;
     if state != root.join(".trellis") {

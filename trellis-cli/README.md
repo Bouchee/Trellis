@@ -15,7 +15,7 @@ The installers use ~/.local/bin on macOS and %LOCALAPPDATA%\Trellis\bin on Windo
 
 ## New workspaces
 
-Run `trellis init` for Codex or specify one or more platforms, such as `trellis init codex pi`. Names and flags can be mixed. The supported names are `codex`, `claude`, `droid` and `pi`. Version 1.0.0 requires the older flag syntax and `--yes`. Older host directories are outside the native update set.
+Run `trellis init` for Codex or specify one or more platforms, such as `trellis init codex pi`. Names and flags can be mixed. The supported names are `codex`, `claude`, `droid`, `pi` and `antigravity`. Version 1.0.0 requires the older flag syntax and `--yes`. Older host directories are outside the native update set.
 
 Use `--yes` or `--skip-existing` for unattended initialization. Modified managed files are kept unless you explicitly approve replacement or use `--force`. Files outside Trellis ownership stay in place. Run `trellis context --mode default` and `trellis update --dry-run` to inspect it. Use `trellis update --yes` to apply non-conflicting changes. Add `--no-backup` to omit a persistent backup for ordinary updates. Migrations still require recovery data. Back up edited files before choosing a conflict policy. Legacy Python workspaces require a separate migration. Keep the old launcher available for those projects.
 
@@ -24,6 +24,16 @@ Install the CLI on each device. New native projects keep identity, sessions, tic
 Existing projects keep using their in-tree state until imported. Stop active clients and run `trellis local-state --import` on every device before removing shared identity and session files. The command copies .developer and session JSON only, refuses conflicting local files and leaves the originals untouched. Move any existing channel history separately before switching. Exclude legacy .trellis/.developer, .trellis/.runtime and .trellis/.current-task from sync after import. Initialize the local identity with `trellis developer init NAME` and bind an existing task with `trellis task bind TASK_PATH`. Share tasks, specs, workspace journals and managed configuration. Coordinate edits to the same file before syncing.
 
 Core commands and managed hooks run without Python or Node. Git operations require Git. Optional integrations use their own host or executable. Native channel post/messages exchanges local session messages. Native mem search reads project journals. Worker spawning, forum channels and private host transcript indexing are unavailable in 1.0.0.
+
+## Google Antigravity
+
+Build 1.0.2-rc.1 and put the resulting binary on PATH as `trellis` for each client. Verify `trellis --version` in the client environment. For an existing native 1.0.1 project, review `trellis update --dry-run` and apply `trellis update --yes` first.
+
+Run `trellis init --antigravity` or `trellis init codex antigravity`. The IDE, CLI and App use shared `.agents/skills/` and the root `AGENTS.md`. Trellis leaves existing `.agent/skills/` files untouched. Start with `/trellis-start` and resume with `/trellis-continue`. These [skill commands replace deprecated workflows](https://antigravity.google/docs/migration/workflows-to-skills/). Trellis runs inline on Antigravity.
+
+Review the [workspace hooks](https://antigravity.google/docs/hooks/) before enabling them. If you already have `.agents/hooks.json`, Trellis keeps that file. Merge the top-level `trellis` entry from the [hook template](../trellis-core/assets/source/antigravity/hooks.json.tmpl) manually. Preserve existing handlers and avoid duplicate commands.
+
+Start a new conversation in each client. Check that SessionStart supplies project context and a conversation-specific `TRELLIS_CONTEXT_ID`. Use that value for each Trellis shell command. PreInvocation supplies workflow state when it changes. If hooks are unavailable, set a distinct `TRELLIS_CONTEXT_ID` beginning with `antigravity_` per conversation and run `trellis context --mode default` and `trellis task current --source` manually.
 
 ## Versions and releases
 

@@ -1,0 +1,16 @@
+{
+  "trellis": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "trellis hook session-start --platform antigravity"
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "trellis hook inject-workflow-state --platform antigravity"
+      }
+    ]
+  }
+}

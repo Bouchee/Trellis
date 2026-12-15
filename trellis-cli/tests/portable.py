@@ -14,7 +14,7 @@ exe = Path(sys.argv[1]).resolve()
 bundle = json.loads(gzip.decompress((Path(__file__).resolve().parents[2] /
                     "trellis-core/assets/templates.json.gz").read_bytes()))
 tools = list(bundle["portable"]["platforms"])
-assert set(tools) == {"claude", "codex", "droid", "pi"}
+assert set(tools) == {"claude", "codex", "droid", "pi", "antigravity"}
 env = {k: v for k, v in os.environ.items() if not k.startswith(("TRELLIS_", "GIT_"))}
 env.update(TRELLIS_CONTEXT_ID="codex_test", GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
 
@@ -214,6 +214,30 @@ with tempfile.TemporaryDirectory() as tmp:
     assert "Platforms: pi." in run("init", "pi")
     assert settings.read_bytes() == b'{"custom":true}'
     assert not (root / ".codex").exists()
+    assert "--antigravity" in run("init", "--help")
+    for first, second in [("codex", "antigravity"), ("antigravity", "codex")]:
+        root = base / ("first-" + first)
+        root.mkdir()
+        (root / ".agents/rules").mkdir(parents=True)
+        (root / ".agents/rules/custom.md").write_text("local")
+        hooks = root / ".agents/hooks.json"
+        hooks.write_bytes(b'{"custom":{}}')
+        assert f"Platforms: {first}." in run("init", "--" + first, "--yes")
+        skill = root / ".agents/skills/trellis-start/SKILL.md"
+        original = skill.read_bytes()
+        result = run("init", second, "--yes")
+        assert set(result.split("Platforms: ")[1].split(".")[0].split(", ")) == {first, second}, result
+        assert skill.read_bytes() == original
+        inspect_project()
+        assert hooks.read_bytes() == b'{"custom":{}}'
+    root = base / "legacy-skills"
+    custom = root / ".agent/skills/trellis-start/SKILL.md"
+    custom.parent.mkdir(parents=True)
+    custom.write_bytes(b"local")
+    run("init", "--antigravity", "--yes")
+    assert (root / ".agents/skills/trellis-start/SKILL.md").is_file()
+    inspect_project()
+    assert {p: p.read_bytes() for p in (root / ".agent").rglob("*") if p.is_file()} == {custom: b"local"}
     all_commands = set()
     digests = {}
     for tool in tools:
@@ -241,7 +265,21 @@ with tempfile.TemporaryDirectory() as tmp:
         assert output, command
         if "statusline" not in command:
             json.loads(output)
-    assert len(all_commands) == 10, sorted(all_commands)
+    root = base / "antigravity"
+    assert not (root / ".codex").exists()
+    assert not (root / ".agents/rules").exists()
+    assert not (root / ".agent").exists()
+    assert "--platform antigravity" in (root / "AGENTS.md").read_text("utf8")
+    config = json.loads((root / ".agents/hooks.json").read_text())["trellis"]
+    for event, marker in [("SessionStart", "--platform antigravity"), ("PreInvocation", "<workflow-state>")]:
+        args = config[event][0]["command"].split()[1:]
+        payload = json.dumps({"conversationId": "demo", "lastUserInput": "hello"})
+        output = run(*args, context="antigravity_demo", payload=payload)
+        assert marker in json.loads(output)["injectSteps"][0]["systemMessage"]["systemMessage"]
+    assert not run(*args, context="antigravity_demo", payload=payload)
+    assert run(*args, context="antigravity_other", payload='{"conversationId":"other"}')
+    assert not run(*args, payload='{"lastUserInput":"no-trellis"}')
+    assert len(all_commands) == 12, sorted(all_commands)
     print("PASS", len(tools), "platforms,", len(all_commands), "hook commands", flush=True)
     if len(sys.argv) > 2:
         Path(sys.argv[2]).write_bytes(json.dumps(digests, sort_keys=True, indent=2).encode())

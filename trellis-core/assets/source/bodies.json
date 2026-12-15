@@ -100,5 +100,6 @@
   "pi/settings.json.tmpl",
   "@format",
   "@workflow",
-  "@cli"
+  "@cli",
+  "antigravity/hooks.json.tmpl"
 ]

@@ -20,7 +20,7 @@ fn key(raw: &str) -> String {
         safe.chars().take(160).collect()
     }
 }
-fn hash(raw: &str) -> String {
+pub(super) fn hash(raw: &str) -> String {
     format!("{:x}", Sha256::digest(raw.as_bytes()))[..24].to_string()
 }
 
