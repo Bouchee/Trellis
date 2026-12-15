@@ -46,19 +46,32 @@ Use `trellis --version` for the program and `trellis version --json` for all thr
 - .trellis/.version records the CLI version that last initialized or updated the workspace. A CLI installation alone leaves existing projects untouched.
 - .trellis/.workflow-version records the workflow source and version, currently pstack-ste@1.3.1. Custom registry workflows use custom:ID.
 - Legacy migration accepts workspace versions up to and including 0.6.17. Script and receipt checks still apply. Native workspaces use `trellis update` without `--migrate`. Once migrated, use the new CLI for updates on every device. Old clients can misinterpret Rust versions as historical template releases and replay migrations.
-- Prefix the exact Cargo version with `rust-v`. For example, use `rust-v1.0.2-rc.1`. Before pushing, check the tag policy and reviewers in the `rust-release` environment.
+- Prefix the Cargo version with `rust-v` to name the release tag.
 
 ### Release procedure
 
-Build the signer with `cargo build --locked --example sign` before running the release or upgrade tests. Use the default Cargo target directory. Supply signing credentials only to the release step.
+Build locally on the maintainer's Mac, Windows PC and Ubuntu WSL instance. Use GitHub for source, tags and release downloads only. Pushing a tag does not build or publish a release.
 
-A manual package run produces unsigned test artifacts. The publish job runs only on a pushed stable or RC tag matching the Cargo version, for example `rust-v1.0.0` or `rust-v1.0.0-rc.1`. Before tagging, review the candidate commit and its matching release notes under `distribution/notes/`. Restrict release tag creation and protect the GitHub environment `rust-release` with reviewer approval and trusted tag restrictions.
+1. Review the Cargo version and `trellis-cli/distribution/notes/<tag>.md`. Use a clean checkout of the same tagged commit on all three hosts. Compare `git rev-parse HEAD` with the tag's commit. For an exported source archive, verify its digest after transfer and set `GITHUB_SHA` to the full source commit for packaging.
+2. Run the [development checks](#development) on each host. Build the test signer with `cargo build --locked --example sign`. Keep release credentials off the build hosts during tests.
+3. From the repository root, build the native executable using the command for the host.
 
-Provision the Ed25519 PKCS#8 PEM as environment secret `TRELLIS_RELEASE_PRIVATE_KEY` and the independently confirmed lowercase 32-byte public key hex as environment variable `TRELLIS_RELEASE_PUBLIC_KEY`. Distribute the public key through a separate trusted channel. Do not use fixture keys. The release entry point in `distribution/release.py` checks the tag, release notes, checkout and installer trust anchor before signing. It reads every written asset back before publication. The release job checks all three package manifests against the tagged commit, verifies the pinned key, signs the manifests and signs the exact archive checksum list. Signatures are lowercase hex. A missing or mismatched key stops the job.
+| Host | Build | Executable |
+| --- | --- | --- |
+| Apple silicon Mac | `cargo build --release --locked --target aarch64-apple-darwin` | `target/aarch64-apple-darwin/release/trellis-rs` |
+| Windows x64 with native GNU toolchain | `cargo build --release --locked` | `target/release/trellis-rs.exe` |
+| Ubuntu WSL x64 | `RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --locked --target x86_64-unknown-linux-gnu` | `target/x86_64-unknown-linux-gnu/release/trellis-rs` |
 
-After environment approval, CI publishes Windows AMD64 and macOS ARM64 ZIP files, one static Linux AMD64 tar.gz, SHA256SUMS and SHA256SUMS.sig. RC tags produce prereleases. Stable tags require a matching deployment policy. CI checks the static Linux binary and verifies the final package checksums.
+4. Use Python 3.12 or later. Replace `BINARY` with the executable path above. Choose a fresh destination for each build. The Linux check rejects dynamic dependencies.
 
-Verify the checksum signature with an independently trusted public key before installing. Ubuntu 20.04 and 26.04 on AMD64 use the same static tar.gz.
+```sh
+python trellis-cli/distribution/package.py BINARY target/dist
+python trellis-cli/tests/release.py target/dist
+```
+
+5. Copy each tested directory to the Mac under `target/packages/`. Name the directories `trellis-macos-arm64`, `trellis-windows-amd64` and `trellis-linux-amd64`. Verify each SHA256SUMS and check BUILD.txt against the tag.
+6. In the clean tagged checkout on the Mac, run `python3 trellis-cli/distribution/release.py target/packages target/signed TAG COMMIT` with the actual tag and full commit. Supply the Ed25519 PKCS#8 PEM from Keychain as `TRELLIS_RELEASE_PRIVATE_KEY` and the independently verified public key hex as `TRELLIS_RELEASE_PUBLIC_KEY` only to that process. The signer checks the installer trust anchor and the three manifests. Keep private keys out of files, logs and uploads.
+7. Verify the Ed25519 signature on SHA256SUMS and check all three archives. Push the reviewed tag if needed. For a candidate, run `gh release create "$tag" target/signed/* --verify-tag --prerelease --notes-file "trellis-cli/distribution/notes/$tag.md"` with the tag variable set. Omit `--prerelease` only for an approved stable release. Download the five published files to a fresh directory and compare them byte for byte with the signed output.
 
 ## Upgrade and migration previews
 
@@ -68,7 +81,7 @@ Run `trellis migration-check` to inventory .trellis/scripts without executing sc
 
 ### Offline upgrade
 
-Use an independently verified Ed25519 public key (32 bytes as hex). The release job signs the exact manifest.json bytes and stores the 64-byte signature as hex in manifest.sig. Never take the trusted key from the downloaded archive. Unsigned CI packages cannot be used for this upgrade. The initial installer still assumes a trusted download.
+Use an independently verified Ed25519 public key (32 bytes as hex). The local signer signs the exact manifest.json bytes and stores the 64-byte signature as hex in manifest.sig. Never take the trusted key from the downloaded archive. Unsigned test packages cannot be used for this upgrade. The initial installer still assumes a trusted download.
 
 ```sh
 trellis upgrade --package DIR --key TRUSTED_PUBLIC_KEY_HEX
@@ -90,7 +103,7 @@ Stop syncing the disposable copy, ensure each recipient's native CLI supports th
 
 ## Development
 
-Build with `cargo build --locked`. The development binary is named trellis-rs. Run tests/portable.py with the executable path as its argument. Pushes and pull requests run tests only. Use the Trellis Rust manual workflow with packaging enabled or a matching Rust tag to produce the three platform builds. Newer pushes cancel obsolete test runs for the same ref.
+Build with `cargo build --locked`. The development binary is named trellis-rs. Run tests/portable.py with the executable path as its argument. Run `cargo fmt --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings` and `cargo test --workspace --locked` locally. Run `python3 trellis-cli/tests/portable.py target/debug/trellis-rs target/shared.json` and compare the SHA-256 of the output with `trellis-cli/tests/shared.sha256`.
 
 The legacy-fixtures feature builds a separate CLI from the frozen 0.6.17 resource bundles. To reproduce a migration test locally run these commands from the repository root (append .exe to executable paths on Windows).
 
