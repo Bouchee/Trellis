@@ -224,13 +224,14 @@ impl Plan {
                 writes.insert(key, item.desired);
             }
         }
-        let receipt = json!({"__version":2,"hashes":hashes});
-        if raw
-            .as_ref()
-            .and_then(|s| serde_json::from_str::<Value>(s).ok())
-            .as_ref()
-            != Some(&receipt)
-        {
+        let prior = raw
+            .as_deref()
+            .and_then(|s| serde_json::from_str::<Value>(s).ok());
+        let mut receipt = json!({"__version":2,"hashes":hashes});
+        if prior.as_ref().is_some_and(|v| v["antigravity"] == true) {
+            receipt["antigravity"] = json!(true);
+        }
+        if prior.as_ref() != Some(&receipt) {
             writes.insert(RECEIPT.into(), serde_json::to_string_pretty(&receipt)?);
         }
         if installed.as_deref().map(str::trim) != Some(to) {

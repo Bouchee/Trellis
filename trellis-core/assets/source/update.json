@@ -13,7 +13,8 @@
     "claude": ".claude",
     "codex": ".codex",
     "droid": ".factory",
-    "pi": ".pi"
+    "pi": ".pi",
+    "antigravity": ".agents/hooks.json"
   },
   "migrations": [],
   "platforms": {
@@ -870,6 +871,208 @@
       ],
       ".pi/settings.json": [
         "pi/settings.json.tmpl",
+        true
+      ]
+    },
+    "antigravity": {
+      ".agents/skills/trellis-continue/SKILL.md": [
+        "codex/skills__trellis-continue__SKILL.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-finish-work/SKILL.md": [
+        "codex/skills__trellis-finish-work__SKILL.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-start/SKILL.md": [
+        "codex/skills__trellis-start__SKILL.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-before-dev/SKILL.md": [
+        "claude/skills__trellis-before-dev__SKILL.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-brainstorm/SKILL.md": [
+        "claude/skills__trellis-brainstorm__SKILL.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-break-loop/SKILL.md": [
+        "claude/skills__trellis-break-loop__SKILL.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-check/SKILL.md": [
+        "claude/skills__trellis-check__SKILL.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-update-spec/SKILL.md": [
+        "codex/skills__trellis-update-spec__SKILL.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-channel/references/command-reference.md": [
+        "claude/skills__trellis-channel__references__command-reference.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-channel/references/forum.md": [
+        "claude/skills__trellis-channel__references__command-reference.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-channel/references/progress-debugging.md": [
+        "claude/skills__trellis-channel__references__command-reference.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-channel/references/workers.md": [
+        "claude/skills__trellis-channel__references__command-reference.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-channel/references/workflows.md": [
+        "claude/skills__trellis-channel__references__command-reference.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-channel/SKILL.md": [
+        "claude/skills__trellis-channel__SKILL.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-meta/references/customize-local/add-project-local-conventions.md": [
+        "claude/skills__trellis-meta__references__customize-local__add-project-local-conventions.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-meta/references/customize-local/change-agents.md": [
+        "claude/skills__trellis-meta__references__customize-local__change-agents.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-meta/references/customize-local/change-context-loading.md": [
+        "claude/skills__trellis-meta__references__customize-local__change-context-loading.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-meta/references/customize-local/change-hooks.md": [
+        "claude/skills__trellis-meta__references__customize-local__change-hooks.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-meta/references/customize-local/change-skills-or-commands.md": [
+        "claude/skills__trellis-meta__references__customize-local__change-skills-or-commands.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-meta/references/customize-local/change-spec-structure.md": [
+        "claude/skills__trellis-meta__references__customize-local__change-spec-structure.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-meta/references/customize-local/change-task-lifecycle.md": [
+        "claude/skills__trellis-meta__references__customize-local__change-task-lifecycle.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-meta/references/customize-local/change-workflow.md": [
+        "claude/skills__trellis-meta__references__customize-local__change-workflow.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-meta/references/customize-local/overview.md": [
+        "claude/skills__trellis-meta__references__customize-local__overview.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-meta/references/local-architecture/bundled-skills.md": [
+        "claude/skills__trellis-meta__references__local-architecture__bundled-skills.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-meta/references/local-architecture/context-injection.md": [
+        "claude/skills__trellis-meta__references__local-architecture__context-injection.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-meta/references/local-architecture/generated-files.md": [
+        "claude/skills__trellis-meta__references__local-architecture__generated-files.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-meta/references/local-architecture/multi-agent-channel.md": [
+        "claude/skills__trellis-channel__references__command-reference.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-meta/references/local-architecture/overview.md": [
+        "claude/skills__trellis-meta__references__local-architecture__overview.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-meta/references/local-architecture/spec-system.md": [
+        "claude/skills__trellis-meta__references__local-architecture__spec-system.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-meta/references/local-architecture/task-system.md": [
+        "claude/skills__trellis-meta__references__local-architecture__task-system.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-meta/references/local-architecture/workflow.md": [
+        "claude/skills__trellis-meta__references__local-architecture__workflow.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-meta/references/local-architecture/workspace-memory.md": [
+        "claude/skills__trellis-meta__references__local-architecture__workspace-memory.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-meta/references/platform-files/agents.md": [
+        "claude/skills__trellis-meta__references__platform-files__agents.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-meta/references/platform-files/hooks-and-settings.md": [
+        "claude/skills__trellis-meta__references__platform-files__hooks-and-settings.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-meta/references/platform-files/overview.md": [
+        "claude/skills__trellis-meta__references__platform-files__overview.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-meta/references/platform-files/platform-map.md": [
+        "claude/skills__trellis-meta__references__platform-files__platform-map.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-meta/references/platform-files/skills-and-commands.md": [
+        "claude/skills__trellis-meta__references__platform-files__skills-and-commands.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-meta/SKILL.md": [
+        "claude/skills__trellis-meta__SKILL.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-poteto-mode/playbooks/feature.md": [
+        "trellis-poteto-mode/playbooks/feature.md",
+        true
+      ],
+      ".agents/skills/trellis-poteto-mode/playbooks/prototype.md": [
+        "trellis-poteto-mode/playbooks/prototype.md",
+        true
+      ],
+      ".agents/skills/trellis-poteto-mode/SKILL.md": [
+        "trellis-poteto-mode/SKILL.md",
+        true
+      ],
+      ".agents/skills/trellis-session-insight/references/cli-quick-reference.md": [
+        "claude/skills__trellis-meta__references__local-architecture__workspace-memory.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-session-insight/references/triggering-patterns.md": [
+        "claude/skills__trellis-meta__references__local-architecture__workspace-memory.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-session-insight/SKILL.md": [
+        "claude/skills__trellis-session-insight__SKILL.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-spec-bootstrap/references/mcp-setup.md": [
+        "claude/skills__trellis-spec-bootstrap__references__mcp-setup.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-spec-bootstrap/references/repository-analysis.md": [
+        "claude/skills__trellis-spec-bootstrap__references__repository-analysis.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-spec-bootstrap/references/spec-task-planning.md": [
+        "claude/skills__trellis-spec-bootstrap__references__spec-task-planning.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-spec-bootstrap/references/spec-writing.md": [
+        "claude/skills__trellis-spec-bootstrap__references__spec-writing.md.tmpl",
+        true
+      ],
+      ".agents/skills/trellis-spec-bootstrap/SKILL.md": [
+        "claude/skills__trellis-spec-bootstrap__SKILL.md.tmpl",
+        true
+      ],
+      ".agents/hooks.json": [
+        "antigravity/hooks.json.tmpl",
         true
       ]
     }

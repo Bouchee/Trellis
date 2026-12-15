@@ -15,6 +15,7 @@ impl Store<'_> {
         let label = platform.map(|p| {
             normalized(match p {
                 "claude" => "Claude Code",
+                "antigravity" => "codex-inline",
                 "codex" => match self.config["codex"]["dispatch_mode"].as_str() {
                     None | Some("auto" | "sub-agent") => "codex-sub-agent",
                     _ => "codex-inline",

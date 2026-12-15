@@ -37,6 +37,8 @@ trellis init droid
 trellis init codex pi
 ```
 
+**1.0.2-rc.1 source build only.** Run `trellis init --antigravity` for Google Antigravity or `trellis init codex antigravity` for both clients. In a 1.0.1 workspace, run `trellis update --dry-run` and review the changes before `trellis update --yes`. Then add Antigravity. See the [client setup and hook instructions](trellis-cli/README.md#google-antigravity).
+
 These examples use the current source. **Released 1.0.0** requires `trellis init --yes` or `trellis init --pi --yes`. Current builds also accept a mix of platform names and flags. Repeating init keeps existing integrations. Interactive terminals ask before replacing modified managed files. Press Enter or use `--yes` to keep local files.
 
 To set the developer, append `--user alice` to the init command and replace `alice` with your name. Then check the project.

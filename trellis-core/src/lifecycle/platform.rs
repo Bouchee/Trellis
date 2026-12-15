@@ -56,7 +56,9 @@ impl Store<'_> {
         } else {
             task["status"].as_str().unwrap_or("no_task")
         };
-        let mode = if platform == "codex" && self.config["codex"]["dispatch_mode"] == "inline" {
+        let mode = if platform == "antigravity"
+            || platform == "codex" && self.config["codex"]["dispatch_mode"] == "inline"
+        {
             "-inline"
         } else {
             ""
@@ -276,6 +278,50 @@ impl Store<'_> {
         let state = self.current()?;
         let task = &state["current_task"];
         let dir = task["dir"].as_str();
+        if platform == "antigravity" {
+            let message = match event {
+                "session-start" => {
+                    let mut body = self.session_overview(platform, &state);
+                    if let Ok(id) = std::env::var("TRELLIS_CONTEXT_ID") {
+                        if !id.is_empty()
+                            && id
+                                .bytes()
+                                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+                        {
+                            body.push_str(&format!("\nSet TRELLIS_CONTEXT_ID={id} for each Trellis command in this conversation."));
+                        }
+                    }
+                    body
+                }
+                "inject-workflow-state" => {
+                    let keyword = self.config["prompt_injection"]["skip_keyword"]
+                        .as_str()
+                        .unwrap_or("no-trellis");
+                    if skip(string(&input["lastUserInput"]), keyword) {
+                        return Ok(None);
+                    }
+                    let body = self.breadcrumb(platform, &state)?;
+                    // Injected steps persist across model calls in the same conversation.
+                    if let Some(id) = input["conversationId"].as_str().filter(|id| !id.is_empty()) {
+                        let key = session::hash(id);
+                        let path = checked(&self.runtime, &format!("antigravity/{key}"))?;
+                        let digest = session::hash(&body);
+                        if input["invocationNum"] != 0
+                            && fs::read_to_string(&path).ok().as_ref() == Some(&digest)
+                        {
+                            return Ok(None);
+                        }
+                        fs::create_dir_all(self.runtime.join("antigravity"))?;
+                        write(&path, digest.as_bytes())?;
+                    }
+                    body
+                }
+                _ => return Ok(None),
+            };
+            return Ok(Some(
+                json!({"injectSteps":[{"systemMessage":{"systemMessage":message}}]}).to_string(),
+            ));
+        }
         let text = match event {
             "statusline" => {
                 let model = string(&input["model"]["display_name"]);

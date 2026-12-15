@@ -241,7 +241,13 @@ impl Preview {
 }
 
 impl Bundle {
-    fn configured(&self, root: &Path, assets: &Value, hashes: &Value) -> Result<Files> {
+    fn configured(
+        &self,
+        root: &Path,
+        assets: &Value,
+        hashes: &Value,
+        antigravity: bool,
+    ) -> Result<Files> {
         let host = &assets[if !cfg!(feature = "legacy-fixtures") {
             "platforms"
         } else if cfg!(windows) {
@@ -261,9 +267,10 @@ impl Bundle {
                 .as_str()
                 .ok_or("Missing platform directory")?;
             let paths = host[name].as_object().ok_or("Missing update templates")?;
-            if paths
-                .keys()
-                .any(|k| under(k, dir) && entries.contains_key(k))
+            if (name == "antigravity" && antigravity)
+                || paths
+                    .keys()
+                    .any(|k| under(k, dir) && entries.contains_key(k))
             {
                 files.extend(self.expand(&host[name])?);
             }
@@ -416,7 +423,7 @@ impl Bundle {
                 }
             }
         }
-        let mut files = self.configured(root, &assets, &hashes)?;
+        let mut files = self.configured(root, &assets, &hashes, receipt["antigravity"] == true)?;
         let config = read(root, ".trellis/config.yaml")?.unwrap_or_default();
         let yaml: Value = serde_yaml_ng::from_str(&config)?;
         let registry = !legacy && sources::refresh(&mut files, &yaml)?;
@@ -490,6 +497,10 @@ impl Bundle {
             }
             let old = read(root, &path)?;
             let saved = hashes[&path].as_str();
+            // A pre-existing Antigravity hook file belongs to the user, even on later updates.
+            if path == ".agents/hooks.json" && saved.is_none() && old.is_some() {
+                continue;
+            }
             let (desired, safe) = match &old {
                 Some(text) => render(&path, text, body),
                 None => (body, false),
