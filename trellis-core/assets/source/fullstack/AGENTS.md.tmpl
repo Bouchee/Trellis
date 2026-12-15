@@ -16,6 +16,9 @@ If you're using Codex or another agent-capable tool, additional project-scoped h
 - `.agents/skills/` — reusable Trellis skills
 - `.codex/agents/` — optional custom subagents
 
+In Antigravity (agy) only, use `/trellis-start` or `/trellis-continue`. Run steps inline with `--platform antigravity` instead of `--platform codex` in shared skills.
+Only in Antigravity, use the SessionStart value of `TRELLIS_CONTEXT_ID` for each Trellis command. If unavailable in Antigravity, choose a unique `antigravity_` ID per conversation.
+
 Managed by Trellis. Edits outside this block are preserved; edits inside may be overwritten by a future `trellis update`.
 
 <!-- TRELLIS:END -->

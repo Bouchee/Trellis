@@ -19,7 +19,7 @@ use std::{
 };
 use unicode_normalization::UnicodeNormalization;
 
-pub const PLATFORMS: [&str; 4] = ["claude", "codex", "droid", "pi"];
+pub const PLATFORMS: [&str; 5] = ["claude", "codex", "droid", "pi", "antigravity"];
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const RECEIPT: &str = ".trellis/.template-hashes.json";
@@ -118,18 +118,21 @@ impl Bundle {
             .collect())
     }
     pub fn configured_platforms(&self, root: &Path) -> Result<Vec<&str>> {
-        let tracked = install::hashes(root)?;
+        let receipt = install::receipt(root)?;
+        let tracked = &receipt["hashes"];
         let mut configured = Vec::new();
         for name in self.platforms()? {
             let paths = self.host()["platforms"][name]
                 .as_object()
                 .ok_or("Missing platform templates")?;
             // Shared skills alone do not identify a host.
-            if paths.keys().any(|path| {
-                !path.starts_with(".agents/")
-                    && tracked.get(path).is_some()
-                    && root.join(path).is_file()
-            }) {
+            if (name == "antigravity" && receipt["antigravity"] == true)
+                || paths.keys().any(|path| {
+                    !path.starts_with(".agents/")
+                        && tracked.get(path).is_some()
+                        && root.join(path).is_file()
+                })
+            {
                 configured.push(name);
             }
         }
