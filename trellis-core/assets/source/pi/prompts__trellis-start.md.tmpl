@@ -43,7 +43,7 @@ From Step 1 you know the current task and status. Check the task directory:
   trellis context --mode phase --step 2.1 --platform pi
   ```
 - **No active task, but user supplied a task ID, slug, or path** → resolve the task directory and check `<task-dir>/task.json` (run `trellis task list --json` or read `task.json`). Only when `status` is `in_progress`, bind it with `trellis task bind <task-dir>` and verify with `trellis task current`. When `status` is `planning`, do **NOT** run `trellis task start` (it bypasses 1.4 review); inspect its artifacts directly and stay in Phase 1.
-- **No active task** → classify first. For simple conversation / small task, ask only whether this turn should create a Trellis task. For complex work, ask whether you may create a Trellis task and enter planning. If the user says no, skip Trellis for this session.
+- **No active task** → follow **Request Triage** in the Phase Index from Step 2. Handle questions, analysis, and clear low-risk one-step changes directly. Stop here if no task is needed. Honor explicit requests to create or skip a task. For complex work, ask once before creating a task and planning.
 
 Read the header of `design.md` or `implement.md` (use `prd.md` for a lightweight task).
 Look for a standalone header line of the form `Execution method: trellis-poteto-mode (<playbook>)`.

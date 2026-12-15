@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "workflow": "pstack-ste@1.3.1",
-  "workflow_source": "trellis-workflows@e1c64b41f21db3346267394dc9dbbbd0f16fd19e",
-  "workflow_sha256": "af45c69813784a92926516187cb96e5d4d6db34aff6bec8bef84f75768ff372f"
+  "workflow": "pstack-ste@1.3.2",
+  "workflow_source": "trellis-workflows@c0c08f55422671ed23fabbf5df051ff357da7ecf",
+  "workflow_sha256": "7ae5985764770c98f4d95b697d7317679195f668d4be15be4244d6168362b8f9"
 }

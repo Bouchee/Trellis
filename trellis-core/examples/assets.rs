@@ -81,6 +81,9 @@ fn compile(root: &Path) -> Result<[(String, Vec<u8>); 2]> {
             known.push(json!(digest));
         }
     }
+    // The tracked workflow is the source copy. Frozen workflows only identify migration inputs.
+    let current = fs::read_to_string(root.join("../../.trellis/workflow.md"))?;
+    let digest = Sha256::digest(current.replace("\r\n", "\n"));
     let source = versions["workflow_source"]
         .as_str()
         .and_then(|s| s.strip_prefix("trellis-workflows@"))
@@ -95,7 +98,7 @@ fn compile(root: &Path) -> Result<[(String, Vec<u8>); 2]> {
         || versions["format"].as_u64().unwrap_or(0) == 0
         || source.len() != 40
         || !source.bytes().all(|c| b"0123456789abcdef".contains(&c))
-        || versions["workflow_sha256"] != workflows[1]
+        || versions["workflow_sha256"] != format!("{digest:x}")
     {
         return Err("Invalid workflow provenance or format".into());
     }

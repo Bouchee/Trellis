@@ -51,7 +51,7 @@ Use `trellis --version` for the program and `trellis version --json` for all thr
 
 - .trellis/.format-version is an integer schema marker. A missing marker is allowed for older projects. Unknown formats block writes even with --force. A native update can add the marker to a pre-marker native project.
 - .trellis/.version records the CLI version that last initialized or updated the workspace. A CLI installation alone leaves existing projects untouched.
-- .trellis/.workflow-version records the workflow source and version, currently pstack-ste@1.3.1. Custom registry workflows use custom:ID.
+- .trellis/.workflow-version records the workflow source and version, currently pstack-ste@1.3.2. Custom registry workflows use custom:ID.
 - Legacy migration accepts workspace versions up to and including 0.6.17. Script and receipt checks still apply. Native workspaces use `trellis update` without `--migrate`. Once migrated, use the new CLI for updates on every device. Old clients can misinterpret Rust versions as historical template releases and replay migrations.
 - Prefix the Cargo version with `rust-v` to name the release tag.
 

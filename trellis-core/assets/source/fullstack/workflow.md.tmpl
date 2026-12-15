@@ -153,9 +153,18 @@ Phase 3: Finish  → verify, update spec, commit, and wrap up
 
 ### Request Triage
 
-- Simple conversation or small task: ask only whether this turn should create a Trellis task. If the user says no, skip Trellis for this session.
-- Complex task: ask whether you may create a Trellis task and enter planning. If the user says no, do not do broad inline implementation; explain, clarify scope, or suggest a smaller split.
-- User approval to create a task is not approval to start implementation. Planning still happens first.
+Follow explicit requests to create or skip a task. Do not ask again.
+For cases 1 and 2, do not ask about tasks or create one unless the user requests it.
+
+1. Answer questions and analyze existing information directly.
+2. For a clear, low-risk change that you can finish in one step, make and verify the change directly.
+3. For complex work, multiple stages, or work across sessions, ask once for permission to create a task and plan.
+
+If the scope grows, reassess it before continuing.
+If the user declines, skip Trellis for this session until the user requests it again.
+Do not proceed with broad changes after a refusal. Offer a smaller step.
+Task creation does not authorize implementation. Obtain approval for the current plan before implementation.
+Keep all other permission requirements.
 
 ### Planning Artifacts
 
@@ -178,11 +187,14 @@ Create new children with `trellis task create "<title>" --description "<summary>
 <!-- Per-turn breadcrumb: shown when there is no active task (before Phase 1) -->
 
 [workflow-state:no_task]
-No active task. First classify the current turn and ask for task-creation consent before creating any Trellis task.
-Simple conversation / small task: ask only whether this turn should create a Trellis task. If the user says no, skip Trellis for this session.
-Complex task: ask the user if you can create a Trellis task and enter the planning phase. If the user says no, explain, clarify scope, or suggest a smaller split.
-After you create an approved task, read step 1.1 before you write the first draft of its planning documents.
-For a direct spec update, handoff, archive, or journal entry, apply the writing rules in step 1.1 even when no task is active.
+Honor explicit requests to create or skip a task.
+For 1 and 2, do not ask about tasks or create one unless requested.
+1. Answer questions and analyze material directly.
+2. Make and verify clear, low-risk, one-step changes.
+3. For complex, multi-stage or cross-session work, ask once to create a task and plan.
+Reassess scope changes. After refusal, skip Trellis this session until requested. Avoid broad changes. Offer a smaller step.
+Task creation does not authorize implementation. Get plan approval. Keep other safeguards.
+Read step 1.1 before drafting plans. Apply its writing rules to direct spec updates, handoffs, archives and journals.
 [/workflow-state:no_task]
 
 <!-- Per-turn breadcrumb: shown when the active task record cannot be read. -->
@@ -714,7 +726,7 @@ This section is for developers who want to modify the Trellis workflow itself. A
 ### Changing what a step means
 
 Edit the corresponding step's walkthrough body in the Phase 1 / 2 / 3 sections above. Critical invariants:
-- No active task must triage first and ask for task-creation consent before creating a Trellis task.
+- With no active task, follow Request Triage. Never create a task without consent.
 - Planning must distinguish lightweight PRD-only tasks from complex tasks that require `prd.md`, `design.md`, and `implement.md` before start.
 - Every required execution path must keep the Phase 3.4 commit reminder reachable before `/trellis:finish-work`.
 

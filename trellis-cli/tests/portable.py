@@ -81,6 +81,15 @@ with tempfile.TemporaryDirectory() as tmp:
         assert result.returncode == 2 and not tree(), flags
     run("init", "--yes", "--user", "alice", "--codex", "--droid", "--pi", "--claude", "--with-statusline")
     initial = inspect_project()
+    # Exercise the actual per-turn prompt and both manual startup routes.
+    idle = json.loads(run("hook", "inject-workflow-state", "--platform", "codex", payload="{}"))
+    notice = idle["hookSpecificOutput"]["additionalContext"]
+    assert "do not ask about tasks or create one unless requested" in notice
+    assert "low-risk" in notice and "ask once" in notice and "this session until requested" in notice
+    assert "Task creation does not authorize implementation" in notice
+    assert "ask only whether" not in notice
+    for entry in (".agents/skills/trellis-start/SKILL.md", ".pi/prompts/trellis-start.md"):
+        assert b"Request Triage" in initial[entry] and b"ask only whether" not in initial[entry]
     assert b"trellis context" in initial[".agents/skills/trellis-start/SKILL.md"]
     claude = json.loads(initial[".claude/settings.json"])["hooks"]
     for event in ("startup", "resume", "clear", "compact"):
