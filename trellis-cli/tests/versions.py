@@ -40,7 +40,7 @@ with tempfile.TemporaryDirectory() as tmp:
     version = root/".trellis/.version"
     workflow = root/".trellis/.workflow-version"
     assert version.read_text().strip() == cli
-    assert workflow.read_text() == meta["workflow"] == "pstack-ste@1.3.1"
+    assert workflow.read_text() == meta["workflow"] == "pstack-ste@1.3.2"
     assert json.loads(run("version","--json"))["workspace"]["workflow"] == meta["workflow"]
     receipt = root/".trellis/.template-hashes.json"
     before = snapshot()

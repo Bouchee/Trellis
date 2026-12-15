@@ -23,6 +23,55 @@ Run `trellis update` in a native workspace or `trellis update --migrate` in a le
 Both commands apply changes immediately, including in scripts. Add `--dry-run` for a read-only preview.
 Unresolved conflicts stop the transaction before any update is applied.
 
+## Client coverage
+
+These are support targets as of 2026-12-15. Trellis does not block older clients. A version check alone does not verify hook delivery.
+
+| Client | Minimum | Verification basis |
+| --- | --- | --- |
+| Claude Code | ≥ 2.1.347 | [Official hook documentation](https://code.claude.com/docs/en/hooks) only. No live Claude session. |
+| Codex CLI | ≥ 0.177.4 | Stable CLI. The desktop preview is outside this baseline. |
+| Factory Droid | ≥ 1.34.0 | The host version applies regardless of the selected model. |
+| Pi | ≥ 1.10.0 | Use the Pi extension events. |
+| Antigravity CLI | ≥ 1.5.31 | CLI only. IDE and App have independent versions. |
+
+Antigravity IDE ≥ 2.10.0 and App ≥ 2.41.1 are documentation targets pending client tests.
+When the host cannot identify a session or confirm that context survived, Trellis can repeat a reminder to avoid losing instructions.
+
+### Dispatch mode
+
+Set `dispatch_mode` under the matching platform key in `.trellis/config.yaml`. For example:
+
+```yaml
+codex:
+  dispatch_mode: inline
+droid:
+  dispatch_mode: auto
+```
+
+Use `claude`, `codex`, `droid`, `pi` or `antigravity` as the key.
+The default `auto` delegates except on Antigravity, which runs inline.
+Use `inline` to work in the main session or `sub-agent` to request delegation.
+Invalid values and unsupported delegation select inline execution with a diagnostic.
+
+In a mixed workspace, run `trellis task start <dir> --platform codex` after approval. Substitute the current host.
+Inline mode keeps other clients’ manifests intact. Delegation requires curated implementation and check manifests.
+Omitting the flag preserves the earlier checks on existing manifests.
+
+### Inspect task materials
+
+Run this read-only command from the workspace. Use the task directory printed by `trellis task current`.
+
+```sh
+trellis context --mode agent --role implement --platform codex --task <dir> --json
+```
+
+Omit `--task` to use the current task. An invalid explicit task fails without falling back to another task.
+The `implement` and `check` roles select their own manifests. The `research` role uses only the task documents.
+The JSON contains `task`, `role`, `body`, `complete`, and `omitted`. Without `--json`, the command prints the body.
+Check `omitted` before using incomplete context. Only retrieve missing text from safe project paths.
+The byte budget counts UTF-8 material, headers, notices and the completion marker. Zero disables the corresponding limit.
+
 ## New workspaces
 
 Run `trellis init` for Codex or specify one or more platforms, such as `trellis init codex pi`. Names and flags can be mixed. The supported names are `codex`, `claude`, `droid`, `pi` and `antigravity`. Version 1.0.0 requires the older flag syntax and `--yes`. Older host directories are outside the native update set.
@@ -51,7 +100,7 @@ Use `trellis --version` for the program and `trellis version --json` for all thr
 
 - .trellis/.format-version is an integer schema marker. A missing marker is allowed for older projects. Unknown formats block writes even with --force. A native update can add the marker to a pre-marker native project.
 - .trellis/.version records the CLI version that last initialized or updated the workspace. A CLI installation alone leaves existing projects untouched.
-- .trellis/.workflow-version records the workflow source and version, currently pstack-ste@1.3.1. Custom registry workflows use custom:ID.
+- .trellis/.workflow-version records the workflow source and version, currently pstack-ste@1.3.2. Custom registry workflows use custom:ID.
 - Legacy migration accepts workspace versions up to and including 0.6.17. Script and receipt checks still apply. Native workspaces use `trellis update` without `--migrate`. Once migrated, use the new CLI for updates on every device. Old clients can misinterpret Rust versions as historical template releases and replay migrations.
 - Prefix the Cargo version with `rust-v` to name the release tag.
 

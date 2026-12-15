@@ -166,27 +166,71 @@ impl Store<'_> {
     }
 
     pub fn start(&self, input: &str, allow_empty: bool) -> Result<()> {
+        self.start_for_platform(input, allow_empty, None)
+    }
+
+    pub fn start_for_platform(
+        &self,
+        input: &str,
+        allow_empty: bool,
+        platform: Option<&str>,
+    ) -> Result<()> {
+        let mode = if let Some(p) = platform {
+            if !crate::project::PLATFORMS.contains(&p) {
+                return Err("Unsupported Trellis platform".into());
+            }
+            let (mode, diagnostic) = self.dispatch(p);
+            if let Some(message) = diagnostic {
+                eprintln!("{message}");
+            }
+            Some(mode)
+        } else {
+            None
+        };
         let name = self.resolve(input)?;
         let path = self.record(&name);
         let mut data = object(&path)?;
-        if !allow_empty {
+        if !allow_empty || platform.is_some() {
             for file in ["implement.jsonl", "check.jsonl"] {
                 let manifest = path.with_file_name(file);
                 if manifest.is_symlink() {
                     return Err(format!("Refusing linked context manifest: {file}").into());
                 }
-                if manifest.is_file()
-                    && !fs::read_to_string(manifest)?
-                        .lines()
+                if allow_empty || mode == Some(DispatchMode::Inline) {
+                    continue;
+                }
+                if mode.is_some() && !manifest.is_file() {
+                    return Err(format!("{file} is missing. Complete step 1.3.").into());
+                }
+                if !manifest.is_file() {
+                    continue;
+                }
+                let text = fs::read_to_string(manifest)?;
+                let valid = if mode.is_none() {
+                    // Legacy callers only require one usable file or path in the manifest.
+                    text.lines()
                         .filter_map(|s| serde_json::from_str::<Value>(s).ok())
                         .any(|row| {
                             ["file", "path"]
                                 .iter()
                                 .any(|k| row[k].as_str().is_some_and(|v| !v.trim().is_empty()))
                         })
-                {
+                } else {
+                    let mut valid = false;
+                    for line in text.lines().filter(|l| !l.trim().is_empty()) {
+                        let row: Value = serde_json::from_str(line)?;
+                        if row.get("_example").is_some() || row["type"] == "directory" {
+                            continue;
+                        }
+                        let path = manage::entry_path(&row)?
+                            .ok_or_else(|| format!("Missing file path in {file}"))?;
+                        valid |= crate::project::checked(self.root, &path)?.is_file();
+                    }
+                    valid
+                };
+                if !valid {
                     return Err(format!(
-                        "{file} has no curated entries; use --allow-empty-context to override"
+                        "{file} has no curated entries. Complete step 1.3 or specify --platform for inline work. Use --allow-empty-context to override"
                     )
                     .into());
                 }

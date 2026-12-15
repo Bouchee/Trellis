@@ -36,6 +36,19 @@ fn local(root: &Path) -> io::Result<PathBuf> {
     checked(&home, &name).map_err(|e| io::Error::other(e.to_string()))
 }
 
+// A session can visit multiple checkouts, including workspaces using legacy shared state.
+pub(crate) fn notice_scope(root: &Path) -> io::Result<(PathBuf, String)> {
+    let project = local(root)?;
+    let home = project
+        .parent()
+        .ok_or_else(|| io::Error::other("Missing state home"))?;
+    let hash = project
+        .file_name()
+        .and_then(|s| s.to_str())
+        .ok_or_else(|| io::Error::other("Missing checkout hash"))?;
+    Ok((home.to_owned(), hash.to_owned()))
+}
+
 pub fn base(root: &Path) -> io::Result<PathBuf> {
     let shared = root.join(".trellis");
     if cfg!(feature = "legacy-fixtures") || !shared.join(".format-version").try_exists()? {

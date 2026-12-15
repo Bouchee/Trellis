@@ -16,7 +16,6 @@ import {
 } from "node:path";
 import { homedir } from "node:os";
 import { spawn, spawnSync } from "node:child_process";
-import { isUtf8 } from "node:buffer";
 
 // ── Types ──────────────────────────────────────────────────────────────
 type JsonObject = Record<string, unknown>;
@@ -89,12 +88,6 @@ function trunc(s: string, w: number) {
 }
 
 // ── Constants ─────────────────────────────────────────────────────────
-const TRELLIS_AGENT_JSONL: Record<string, string> = {
-  "trellis-implement": "implement.jsonl",
-  implement: "implement.jsonl",
-  "trellis-check": "check.jsonl",
-  check: "check.jsonl",
-};
 const MAX_STDOUT = 8 * 1024 * 1024;
 const MAX_STDERR = 1024 * 1024;
 const MAX_TAIL = 256 * 1024;
@@ -755,222 +748,6 @@ class BBC {
   }
 }
 
-// ── Context Injection Limits (issue #441) ───────────────────────────────
-//
-// Notice text and behavior mirrored byte-for-byte from the shared-hooks
-// Python sub-agent context injection hook. Changing wording there requires
-// changing it here too.
-interface ContextInjectionLimits {
-  max_file_bytes: number;
-  max_artifact_bytes: number;
-  max_total_bytes: number;
-}
-const DEFAULT_CONTEXT_INJECTION_LIMITS: ContextInjectionLimits = {
-  max_file_bytes: 32768,
-  max_artifact_bytes: 65536,
-  max_total_bytes: 131072,
-};
-
-function truncateUtf8(buf: Buffer, cap: number): Buffer {
-  if (cap <= 0 || buf.length <= cap) return buf;
-  let i = cap;
-  // Back off over continuation bytes (10xxxxxx) to find the lead byte.
-  while (i > 0 && (buf[i - 1]! & 0xc0) === 0x80) i--;
-  if (i === 0) return Buffer.alloc(0);
-  const lead = buf[i - 1]!;
-  if (lead & 0x80) {
-    let seqLen = 1;
-    if ((lead & 0xe0) === 0xc0) seqLen = 2;
-    else if ((lead & 0xf0) === 0xe0) seqLen = 3;
-    else if ((lead & 0xf8) === 0xf0) seqLen = 4;
-    // Drop the lead byte too if its full sequence didn't fit.
-    if (i - 1 + seqLen > cap) i--;
-  }
-  return buf.subarray(0, i);
-}
-
-function stripInlineComment(value: string): string {
-  let inQuote: string | null = null;
-  for (let idx = 0; idx < value.length; idx++) {
-    const ch = value[idx]!;
-    if (inQuote) {
-      if (ch === inQuote) inQuote = null;
-      continue;
-    }
-    if (ch === '"' || ch === "'") {
-      inQuote = ch;
-      continue;
-    }
-    if (ch === "#" && (idx === 0 || /\s/.test(value[idx - 1]!)))
-      return value.slice(0, idx);
-  }
-  return value;
-}
-function unquoteYaml(s: string): string {
-  if (s.length >= 2 && s[0] === s[s.length - 1] && (s[0] === '"' || s[0] === "'"))
-    return s.slice(1, -1);
-  return s;
-}
-
-/** Line-based parser for ONLY the `context_injection:` block of
- * `.trellis/config.yaml`. Not a general YAML parser — mirrors
- * `common.config.get_context_injection_limits()` semantics for this
- * section only (missing keys keep the default; invalid/negative values
- * fall back to the default for that key). */
-function readContextInjectionLimits(repoRoot: string): ContextInjectionLimits {
-  const limits: ContextInjectionLimits = { ...DEFAULT_CONTEXT_INJECTION_LIMITS };
-  const text = readText(join(repoRoot, ".trellis", "config.yaml"));
-  if (!text) return limits;
-
-  let inSection = false;
-  let sectionIndent = -1;
-  for (const rawLine of text.split(/\r?\n/)) {
-    const trimmed = rawLine.trim();
-    if (!inSection) {
-      if (/^context_injection\s*:\s*(#.*)?$/.test(trimmed)) {
-        inSection = true;
-        sectionIndent = rawLine.length - rawLine.trimStart().length;
-      }
-      continue;
-    }
-    if (!trimmed || trimmed.startsWith("#")) continue;
-    const indent = rawLine.length - rawLine.trimStart().length;
-    if (indent <= sectionIndent) break;
-    const m = trimmed.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(.*)$/);
-    if (!m) continue;
-    const key = m[1]!;
-    if (!(key in limits)) continue;
-    const raw = unquoteYaml(stripInlineComment(m[2]!).trim()).trim();
-    if (!/^-?\d+$/.test(raw)) continue; // invalid -> keep default
-    const value = parseInt(raw, 10);
-    if (value < 0) continue; // negative -> keep default
-    (limits as unknown as Record<string, number>)[key] = value;
-  }
-  return limits;
-}
-
-class ContextBudget {
-  used = 0;
-  constructor(private maxTotalBytes: number) {}
-  hasRoom(size: number): boolean {
-    if (this.maxTotalBytes <= 0) return true;
-    return this.used + size <= this.maxTotalBytes;
-  }
-  add(size: number): void {
-    this.used += size;
-  }
-}
-
-function truncateNotice(path: string, cap: number): string {
-  return `\n[Trellis: truncated at ${cap} bytes — read ${path} for the full content]`;
-}
-function isBinaryContent(data: Buffer): boolean {
-  return data.includes(0) || !isUtf8(data);
-}
-function binaryNotice(path: string, size: number, reason: string): string {
-  return `[Trellis: not inlined (binary file) — ${path} (${size} bytes): ${reason}]`;
-}
-function indexNotice(path: string, size: number, reason: string): string {
-  return `[Trellis: not inlined (total context limit reached) — ${path} (${size} bytes): ${reason}]`;
-}
-function budgetedBlock(
-  budget: ContextBudget,
-  header: string,
-  plainPath: string,
-  content: string,
-  reason: string,
-  sizeForIndex: number,
-): string {
-  const block = `=== ${header} ===\n${content}`;
-  const blockBytes = Buffer.byteLength(block, "utf-8");
-  if (!budget.hasRoom(blockBytes)) {
-    const notice = indexNotice(plainPath, sizeForIndex, reason);
-    budget.add(Buffer.byteLength(notice, "utf-8"));
-    return notice;
-  }
-  budget.add(blockBytes);
-  return block;
-}
-function readFileBytes(basePath: string, filePath: string): Buffer | null {
-  const full = join(basePath, filePath);
-  try {
-    if (!statSync(full).isFile()) return null;
-  } catch {
-    return null;
-  }
-  try {
-    return readFileSync(full);
-  } catch {
-    return null;
-  }
-}
-function materializeFile(
-  basePath: string,
-  filePath: string,
-  reason: string,
-  limits: ContextInjectionLimits,
-  budget: ContextBudget,
-): string | null {
-  const data = readFileBytes(basePath, filePath);
-  if (data === null) return null;
-  const size = data.length;
-  if (isBinaryContent(data)) {
-    const notice = binaryNotice(filePath, size, reason);
-    budget.add(Buffer.byteLength(notice, "utf-8"));
-    return notice;
-  }
-  const cap = limits.max_file_bytes;
-  const truncated = truncateUtf8(data, cap);
-  let content = truncated.toString("utf-8");
-  if (truncated.length < size) content += truncateNotice(filePath, cap);
-  return budgetedBlock(budget, filePath, filePath, content, reason, size);
-}
-function materializeArtifact(
-  basePath: string,
-  filePath: string,
-  headerLabel: string,
-  reason: string,
-  limits: ContextInjectionLimits,
-  budget: ContextBudget,
-): string | null {
-  const data = readFileBytes(basePath, filePath);
-  if (data === null) return null;
-  const size = data.length;
-  const cap = limits.max_artifact_bytes;
-  const truncated = truncateUtf8(data, cap);
-  let content = truncated.toString("utf-8");
-  if (truncated.length < size) content += truncateNotice(filePath, cap);
-  return budgetedBlock(budget, headerLabel, filePath, content, reason, size);
-}
-interface JsonlEntry {
-  file: string;
-  type: string;
-  reason: string;
-}
-function readJsonlEntries(basePath: string, jsonlPath: string): JsonlEntry[] {
-  const text = readText(join(basePath, jsonlPath));
-  if (!text) return [];
-  const entries: JsonlEntry[] = [];
-  for (const line of text.split(/\r?\n/)) {
-    const t = line.trim();
-    if (!t) continue;
-    try {
-      const item = JSON.parse(t) as JsonObject;
-      const filePath =
-        (typeof item.file === "string" && item.file) ||
-        (typeof item.path === "string" && item.path) ||
-        "";
-      if (!filePath) continue;
-      entries.push({
-        file: filePath,
-        type: typeof item.type === "string" ? item.type : "file",
-        reason: (typeof item.reason === "string" && item.reason) || "-",
-      });
-    } catch {}
-  }
-  return entries;
-}
-
 // ── Trellis Context ────────────────────────────────────────────────────
 function findRoot(start: string): string {
   let c = resolve(start);
@@ -1106,6 +883,8 @@ function containInRoot(root: string, candidate: string): string | null {
 function sessionContext(root: string, key: string | null) {
   const unavailable = {
     dir: undefined,
+    inline: true,
+    skipKeyword: "no-trellis",
     runtime: "Trellis context unavailable. Check trellis task current --source.",
   };
   if (!existsSync(join(root, ".trellis"))) return unavailable;
@@ -1130,7 +909,13 @@ function sessionContext(root: string, key: string | null) {
     const ref = str(response.taskDir);
     const dir = ref ? containInRoot(root, join(root, ref)) : null;
     if (ref && !dir) return unavailable;
-    return { dir, runtime: overview + "\n\n" + workflow };
+    // Older CLI versions omit dispatchMode and use sub-agents.
+    return {
+      dir,
+      inline: response.dispatchMode === "inline",
+      skipKeyword: typeof response.skipKeyword === "string" ? response.skipKeyword : "no-trellis",
+      runtime: overview + "\n\n" + workflow,
+    };
   } catch {
     return unavailable;
   }
@@ -1142,65 +927,32 @@ const STARTUP_CONTEXT = [
   `<trellis-workflow>\nSee .trellis/workflow.md. Load each step with trellis context --mode phase --step <X.Y> --platform pi.\n</trellis-workflow>`,
 ].join("\n\n");
 
-function buildContext(root: string, agent: string, dir: string | null | undefined): string {
-  if (dir === undefined) return "Task context unavailable. Verify the current task before proceeding.";
-  if (!dir)
-    return "No active Trellis task found. Read .trellis/ before proceeding.";
-  const relTaskDir = relative(root, dir).replace(/\\/g, "/");
-  const limits = readContextInjectionLimits(root);
-  const budget = new ContextBudget(limits.max_total_bytes);
-
-  // 1. Curated spec/research files from {agent}.jsonl (same order, budget
-  //    processed first, matching Python's get_agent_context()).
-  const jsonlName = TRELLIS_AGENT_JSONL[agent] ?? "";
-  const specBlocks: string[] = [];
-  if (jsonlName) {
-    for (const entry of readJsonlEntries(dir, jsonlName)) {
-      if (entry.type === "directory") continue;
-      const block = materializeFile(root, entry.file, entry.reason, limits, budget);
-      if (block) specBlocks.push(block);
+function buildContext(root: string, agent: string, dir: string | null | undefined, key: string | null, explicit?: string): string {
+  if (explicit === undefined && !dir) {
+    return dir === null ? "No active Trellis task found." : "Task context unavailable. Verify the current task.";
+  }
+  const task = explicit ?? relative(root, dir!);
+  const role = agent.replace(/^trellis-/, "");
+  const result = spawnSync("trellis", [
+    "context", "--mode", "agent", "--platform", "pi", "--role", role, "--task", task, "--json",
+  ], {
+    cwd: root,
+    env: key ? { ...process.env, TRELLIS_CONTEXT_ID: key } : process.env,
+    encoding: "utf-8",
+    timeout: SESSION_OVERVIEW_TIMEOUT_MS,
+    maxBuffer: MAX_STDOUT,
+    windowsHide: true,
+  });
+  if (result.status === 0) {
+    try {
+      const data = JSON.parse(result.stdout);
+      if (typeof data?.body === "string") return data.body;
+    } catch {
+      // A malformed success response follows the same task-specific fallback as a CLI error.
     }
   }
-  const spec = specBlocks.join("\n\n");
-
-  // 2-4. Task artifacts, in order: prd.md -> design.md -> implement.md.
-  const prd = materializeArtifact(
-    root,
-    `${relTaskDir}/prd.md`,
-    `${relTaskDir}/prd.md (Requirements)`,
-    "Requirements document",
-    limits,
-    budget,
-  );
-  const design = materializeArtifact(
-    root,
-    `${relTaskDir}/design.md`,
-    `${relTaskDir}/design.md (Technical Design)`,
-    "Technical design document",
-    limits,
-    budget,
-  );
-  const impl = materializeArtifact(
-    root,
-    `${relTaskDir}/implement.md`,
-    `${relTaskDir}/implement.md (Execution Plan)`,
-    "Execution plan document",
-    limits,
-    budget,
-  );
-
-  // prd/design/impl already carry their own "=== path (label) ===" header
-  // (from materializeArtifact) — no extra "### x.md" wrapper needed, that
-  // would just double the header.
-  return [
-    `## Trellis Task Context`,
-    `Task directory: ${dir}`,
-    "",
-    prd ?? `(missing) ${relTaskDir}/prd.md`,
-    design ? "\n" + design : "",
-    impl ? "\n" + impl : "",
-    spec ? "\n### Curated Spec / Research Context\n" + spec : "",
-  ].join("\n");
+  if (explicit !== undefined) throw new Error("Cannot load the specified Trellis task. Verify the task path and CLI version.");
+  return "Task context unavailable. Check trellis task current --source and the CLI version before proceeding.";
 }
 
 function normalizeAgent(agent: string | undefined): string {
@@ -1220,7 +972,10 @@ function buildPrompt(
   const agent = normalizeAgent(input.agent);
   const raw = readText(join(root, ".pi", "agents", `${agent}.md`));
   const def = stripFM(raw);
-  const ctx = buildContext(root, agent, sessionContext(root, key).dir);
+  const first = input.prompt?.split(/\r?\n/, 1)[0] ?? "";
+  const explicit = first.startsWith("Active task:") ? first.slice("Active task:".length).trim() : undefined;
+  const dir = explicit === undefined ? sessionContext(root, key).dir : undefined;
+  const ctx = buildContext(root, agent, dir, key, explicit);
   return [
     "## Trellis Agent Definition",
     def || "(missing)",
@@ -1774,11 +1529,7 @@ export default function trellisExtension(pi: {
     name: "trellis_subagent",
     label: "Trellis Subagent",
     description: "Run a Trellis project sub-agent with active task context.",
-    promptSnippet:
-      'Sub-agent dispatch protocol (Trellis): your dispatch prompt MUST start with one line "Active task: <task path from `trellis task current`>" before any other instructions.',
-    promptGuidelines: [
-      'Use subagent for task delegation. Your dispatch prompt MUST start with "Active task: <task path from `trellis task current`>".',
-    ],
+    promptSnippet: "Run a project sub-agent only when Trellis permits delegation.",
     parameters: {
       type: "object",
       properties: {
@@ -1866,6 +1617,9 @@ export default function trellisExtension(pi: {
         prompts: prompts?.length ? prompts : undefined,
       };
       const key = getKey(cleanInput, ctx);
+      if (sessionContext(root, key).inline) {
+        throw new Error("Trellis delegation unavailable. Check the current Pi dispatch mode.");
+      }
       const inheritedThinking = pi.getThinkingLevel?.();
       const inheritedModel = contextModelRef(ctx);
       const result = await runSubagent(
@@ -1930,14 +1684,28 @@ export default function trellisExtension(pi: {
   });
 
   // Events
+  const invalidateSession = (event: unknown, ctx?: PiExtensionContext) => {
+    const id = getKey(event, ctx);
+    for (const key of taskCtxSnapshot.keys()) {
+      if (!key.startsWith(id + "::")) continue;
+      taskCtxSnapshot.delete(key);
+      lastSentTaskCtx.delete(key);
+      lastSentRuntimeCtx.delete(key);
+    }
+    lastPersistedRoot.delete(id);
+  };
+  pi.on?.("session_compact", invalidateSession);
+  pi.on?.("session_tree", invalidateSession);
   pi.on?.("session_start", (event, ctx) => {
-    getKey(event, ctx);
+    invalidateSession(event, ctx);
     ctx?.ui?.notify?.(
       "Trellis project context is available. Use /trellis-start to bootstrap or /trellis-continue to resume.",
       "info",
     );
   });
-  pi.on?.("session_shutdown", () => {
+  pi.on?.("session_shutdown", (event, ctx) => {
+    invalidateSession(event, ctx);
+    curKey = null;
     nativeCards.clear();
     activeSubagentToolCallId = null;
   });
@@ -1974,17 +1742,32 @@ export default function trellisExtension(pi: {
     const cur = (event as { systemPrompt?: string }).systemPrompt ?? "";
     const root = resolveRoot(ctx);
     const turn = sessionContext(root, k);
+    const prompt = str((event as {prompt?: unknown}).prompt) ?? "";
+    if (turn.skipKeyword && prompt.split(/[^\p{L}\p{N}_-]/u).some(
+      word => word.toLowerCase() === turn.skipKeyword.toLowerCase(),
+    )) {
+      invalidateSession(event, ctx);
+      return;
+    }
+    if (turn.dir === undefined || turn.runtime.includes("Status: task_error") || k === procKey)
+      invalidateSession(event, ctx);
     // Task context is snapshotted into systemPrompt once; later on-disk
     // changes are delivered as persisted messages so the prefix stays stable.
-    const freshTaskCtx = buildContext(root, "trellis-implement", turn.dir);
+    if (turn.inline) {
+      taskCtxSnapshot.delete(key);
+      lastSentTaskCtx.delete(key);
+    }
+    const freshTaskCtx = turn.inline ? "" : buildContext(root, "trellis-implement", turn.dir, k);
     let taskCtx = taskCtxSnapshot.get(key);
-    if (taskCtx === undefined) {
+    if (taskCtx === undefined || (!turn.inline && !taskCtx)) {
       taskCtx = freshTaskCtx;
       taskCtxSnapshot.set(key, taskCtx);
       lastSentTaskCtx.set(key, freshTaskCtx);
     }
     const updates: string[] = [];
-    const runtimeContext = turn.runtime;
+    const runtimeContext = turn.inline
+      ? turn.runtime
+      : turn.runtime + "\nFor delegation use trellis_subagent and start the prompt with Active task: <task path>.";
     // Re-assert the current root's context on project switches: when the
     // session returns to an unchanged root, the root-scoped lastSent* maps
     // alone would leave the previous project's persisted update as the most
@@ -1998,10 +1781,7 @@ export default function trellisExtension(pi: {
       lastSentRuntimeCtx.set(key, runtimeContext);
       updates.push(runtimeContext);
     }
-    if (
-      freshTaskCtx !== lastSentTaskCtx.get(key) ||
-      switchedRoot
-    ) {
+    if (!turn.inline && (freshTaskCtx !== lastSentTaskCtx.get(key) || switchedRoot)) {
       lastSentTaskCtx.set(key, freshTaskCtx);
       updates.push(
         "<trellis-task-context-update>\nTask context changed on disk. This supersedes the Trellis Task Context in the system prompt.\n\n" +

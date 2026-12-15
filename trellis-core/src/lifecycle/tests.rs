@@ -220,6 +220,7 @@ fn ac2_create_archive_ds_store_blank_chars_priority_packages_and_codex_mode() ->
     assert_eq!(record["priority"], "P0");
     assert_eq!(record["base_branch"], "main");
     assert!(!root.join(&created).join("implement.jsonl").exists());
+    assert!(!root.join(&created).join("check.jsonl").exists());
 
     // Valid codex.dispatch_mode: sub-agent creates manifests.
     fs::write(

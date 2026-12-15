@@ -3,6 +3,23 @@ use super::*;
 use crate::project::checked;
 use std::collections::BTreeSet;
 
+pub(super) fn entry_path(row: &Value) -> Result<Option<String>> {
+    let mut result = None;
+    for k in ["file", "path"] {
+        if let Some(raw) = row.get(k) {
+            let path = normalize_rel_input(raw.as_str().ok_or("Expected a context file path")?);
+            if path.is_empty() {
+                continue;
+            }
+            if result.as_ref().is_some_and(|previous| previous != &path) {
+                return Err("Conflicting file and path".into());
+            }
+            result = Some(path);
+        }
+    }
+    Ok(result)
+}
+
 fn rows(file: &Path) -> Result<Vec<Value>> {
     if !file.try_exists()? {
         return Ok(vec![]);
@@ -19,6 +36,8 @@ fn rows(file: &Path) -> Result<Vec<Value>> {
                 format!("Invalid context entry in {}:{}", file.display(), index + 1).into(),
             );
         }
+        let mut row = row;
+        row["file"] = json!(entry_path(&row)?.ok_or("Missing context file path")?);
         out.push(row);
     }
     Ok(out)
@@ -61,13 +80,15 @@ impl Store<'_> {
         let target = checked(self.root, &key)?;
         let mut row = json!({"reason":reason.unwrap_or("Added manually")});
         if target.is_dir() {
-            key.push('/');
             row["type"] = json!("directory");
         } else if !target.is_file() {
             return Err(format!("Context path not found: {key}").into());
         }
         if rows(&manifest)?.iter().any(|r| r["file"] == key) {
             return Ok(());
+        }
+        if row["type"] == "directory" {
+            key.push('/');
         }
         row["file"] = json!(key);
         let mut text = if manifest.try_exists()? {
@@ -297,11 +318,15 @@ impl Store<'_> {
                 let mut changed = false;
                 for line in fs::read_to_string(&manifest)?.lines() {
                     if let Ok(mut row) = serde_json::from_str::<Value>(line) {
-                        if let Some(path) = row["file"]
-                            .as_str()
+                        if let Some(path) = entry_path(&row)?
+                            .as_deref()
                             .and_then(|p| rewrite(p, &old_ref, &new_ref))
                         {
-                            row["file"] = json!(path);
+                            for k in ["file", "path"] {
+                                if row.get(k).is_some() {
+                                    row[k] = json!(path);
+                                }
+                            }
                             text += &row.to_string();
                             text.push('\n');
                             changed = true;

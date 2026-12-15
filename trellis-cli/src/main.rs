@@ -152,8 +152,12 @@ enum Action {
     Context {
         #[command(flatten)]
         output: Output,
-        #[arg(short,long,value_parser=["default","record","packages","phase"])]
+        #[arg(short,long,value_parser=["default","record","packages","phase","agent"])]
         mode: Option<String>,
+        #[arg(long,value_parser=["implement","check","research"])]
+        role: Option<String>,
+        #[arg(long)]
+        task: Option<String>,
         #[arg(long)]
         step: Option<String>,
         #[arg(long,value_parser=trellis_core::project::PLATFORMS)]
@@ -244,6 +248,9 @@ enum TaskCommand {
         dir: String,
         #[arg(long)]
         allow_empty_context: bool,
+        /// Apply this host's dispatch mode when checking context manifests.
+        #[arg(long,value_parser=trellis_core::project::PLATFORMS)]
+        platform: Option<String>,
     },
     Bind {
         dir: String,
@@ -618,16 +625,39 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             return Ok(());
         }
         Action::Context {
-            output, mode: None, ..
+            output,
+            mode: None,
+            role: None,
+            task: None,
+            ..
         } => (true, output, None, None),
         Action::Context {
             output,
-            mode: Some(mode),
+            mode,
+            role,
+            task,
             step,
             platform,
         } => {
             let store = trellis_core::lifecycle::Store::open(root)?;
-            if mode == "phase" {
+            let mode = mode.ok_or("--role and --task require --mode agent")?;
+            if mode == "agent" {
+                if step.is_some() {
+                    return Err("--step does not apply to agent".into());
+                }
+                let data = store.agent_context(
+                    task.as_deref(),
+                    role.as_deref().ok_or("Missing --role")?,
+                    platform.as_deref().ok_or("Missing --platform")?,
+                )?;
+                if output.json {
+                    println!("{data}")
+                } else {
+                    print!("{}", data["body"].as_str().unwrap());
+                }
+            } else if task.is_some() || role.is_some() {
+                return Err("--role and --task require --mode agent".into());
+            } else if mode == "phase" {
                 match store.phase(step.as_deref(), platform.as_deref()) {
                     Ok(text) => println!("{text}"),
                     Err(e) => {
@@ -755,7 +785,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     TaskCommand::Start {
                         dir,
                         allow_empty_context,
-                    } => store.start(&dir, allow_empty_context)?,
+                        platform,
+                    } => {
+                        store.start_for_platform(&dir, allow_empty_context, platform.as_deref())?
+                    }
                     TaskCommand::Bind { dir } => store.bind(&dir)?,
                     TaskCommand::Current { json, source } => {
                         let state = store.current()?;

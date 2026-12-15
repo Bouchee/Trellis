@@ -13,14 +13,15 @@ impl Store<'_> {
         let mut keep = true;
         let mut blanks = 0;
         let label = platform.map(|p| {
-            normalized(match p {
-                "claude" => "Claude Code",
-                "antigravity" => "codex-inline",
-                "codex" => match self.config["codex"]["dispatch_mode"].as_str() {
-                    None | Some("auto" | "sub-agent") => "codex-sub-agent",
-                    _ => "codex-inline",
-                },
-                other => other,
+            let (mode, diagnostic) = self.dispatch(p);
+            if let Some(message) = diagnostic {
+                eprintln!("{message}");
+            }
+            normalized(match (mode, p) {
+                (DispatchMode::Inline, _) => "codex-inline",
+                (_, "claude") => "Claude Code",
+                (_, "codex") => "codex-sub-agent",
+                _ => p,
             })
         });
         for line in workflow.lines() {
@@ -92,6 +93,10 @@ impl Store<'_> {
         if !started {
             return Err("Workflow section not found".into());
         }
-        Ok(lines.join("\n").trim_end().to_owned())
+        let rendered = lines.join("\n").trim_end().to_owned();
+        Ok(match platform {
+            Some(p) => rendered.replace("--platform <platform>", &format!("--platform {p}")),
+            None => rendered,
+        })
     }
 }

@@ -101,13 +101,13 @@ Rules:
 - Include spec and research files.
 - Do not include code files that are about to be modified.
 - Do not treat temporary conclusions in chat as the only context.
-- Rows without a `file` field are skipped by readers. Legacy `{"_example": ...}` placeholder rows are rejected by `trellis task validate` — delete them.
+- Use `file` for new entries. Readers also accept legacy `path`. Legacy `{"_example": ...}` placeholder rows are rejected by `trellis task validate` — delete them.
 
 ## Common Commands
 
 ```bash
 trellis task create "<title>" --description "<one-line summary>" --slug <slug>
-trellis task start <task>
+trellis task start <task> --platform <platform>
 trellis task current --source
 trellis task add-context <task> implement <file> <reason>
 trellis task validate <task>

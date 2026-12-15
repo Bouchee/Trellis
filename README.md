@@ -11,6 +11,11 @@ This is a Rust rewrite of [Trellis](https://github.com/mindfold-ai/Trellis). Tre
 - **Workflow documentation rewritten using ASD-STE100 rules.** Each concept has one name. Each instruction has one main action. The requirements document defines the acceptance criteria once. Design and implementation plans refer back to those criteria.
 - **Poteto Mode.** Use `prototype` to compare competing approaches in isolated directories. Use `feature` to define data structures, interfaces, and work that can run in parallel before implementing a complex feature.
 
+## Minimum client versions
+
+Codex CLI ≥ 0.177.4 · Factory Droid ≥ 1.34.0 · Pi ≥ 1.10.0 · Antigravity CLI ≥ 1.5.31.
+Claude Code ≥ 2.1.347 follows the official documentation only. See [client coverage](trellis-cli/README.md#client-coverage) for the verification limits.
+
 ## Install
 
 Download the package for your system from [GitHub Releases](https://github.com/Bouchee/Trellis/releases). Extract the entire archive and run the install command from the extracted directory.
