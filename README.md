@@ -17,7 +17,7 @@ Choose the archive for your machine from a trusted [release](https://github.com/
 
 Use these commands with signed packages that include the new `install` subcommand. From the fully extracted folder, the installer verifies the signed manifest and executable digest and updates your user PATH. To uninstall, run `./trellis uninstall` (macOS) or `.\trellis.exe uninstall` (Windows) from the extracted folder.
 
-Linux is supported from source only. See the build instructions below.
+For 1.0.2-rc.1 and later, see [Releases](https://github.com/Bouchee/Trellis/releases). macOS ARM64 and Windows AMD64 use ZIP. Ubuntu 20.04 and 26.04 on AMD64 use the same static Linux tar.gz. Extract it and run `./trellis install`. To uninstall, run `./trellis uninstall`.
 
 **Released 1.0.0** still uses `sh install.sh` on macOS or `pwsh -NoProfile -File .\install.ps1` on Windows. The Windows script requires a compatible execution policy.
 
@@ -37,7 +37,7 @@ trellis init droid
 trellis init codex pi
 ```
 
-**1.0.2-rc.1 source build only.** Run `trellis init --antigravity` for Google Antigravity or `trellis init codex antigravity` for both clients. In a 1.0.1 workspace, run `trellis update --dry-run` and review the changes before `trellis update --yes`. Then add Antigravity. See the [client setup and hook instructions](trellis-cli/README.md#google-antigravity).
+**Starting with 1.0.2-rc.1.** Run `trellis init --antigravity` for Google Antigravity or `trellis init codex antigravity` for both clients. In a 1.0.1 workspace, run `trellis update --dry-run` and review the changes before `trellis update --yes`. Then add Antigravity. See the [client setup and hook instructions](trellis-cli/README.md#google-antigravity).
 
 These examples use the current source. **Released 1.0.0** requires `trellis init --yes` or `trellis init --pi --yes`. Current builds also accept a mix of platform names and flags. Repeating init keeps existing integrations. Interactive terminals ask before replacing modified managed files. Press Enter or use `--yes` to keep local files.
 

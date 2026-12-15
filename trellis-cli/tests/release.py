@@ -38,8 +38,12 @@ with tempfile.TemporaryDirectory() as tmp:
     os.environ["TRELLIS_RELEASE_PRIVATE_KEY"], os.environ["TRELLIS_RELEASE_PUBLIC_KEY"] = keys
     files["manifest.sig"] = rc.signature(files["manifest.json"])
     ext, payload = rc.pack(platform,files)
+    assert ext == ("tar.gz" if platform == "linux-amd64" else "zip")
     if ext == "zip":
         with zipfile.ZipFile(io.BytesIO(payload)) as archive:
+            if platform == "macos-arm64":
+                for item in (name, installer):
+                    assert (archive.getinfo(item).external_attr >> 16) & 0o777 == 0o755
             assert {n:archive.read(n) for n in archive.namelist()} == files
     else:
         with tarfile.open(fileobj=io.BytesIO(payload)) as archive:
