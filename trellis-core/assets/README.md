@@ -23,7 +23,7 @@ A different compressor can produce different gzip headers for the same content.
 
 The position in the body list determines the numeric ID. The four reserved entries preserve the historical version slot, format, workflow and CLI placeholder.
 The CLI fills its own version at runtime. The workflow source and digest are in [versions.json](versions.json).
-The generator checks the source digest against the tracked [workflow](../../.trellis/workflow.md) with LF line endings. Frozen workflow digests identify migration inputs only.
+The generator checks the source digest against the [vendored workflow](pstack-ste.md) from the recorded source commit with LF line endings. Frozen workflow digests identify migration inputs only.
 The managed files include host-specific scripts and examples. Keep their bytes and line endings intact.
 
 ## Compatibility inputs

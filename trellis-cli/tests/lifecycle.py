@@ -2,18 +2,18 @@
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import tempfile
 
-source = Path(__file__).resolve().parents[2]
+from legacy_fixture import install_legacy
+
 native = [str(Path(sys.argv[1]).resolve()), "task"] if len(sys.argv) > 1 else None
 
 
 def exercise(root, rust_first):
     scripts = root / ".trellis/scripts"
-    shutil.copytree(source / ".trellis/scripts", scripts, ignore=shutil.ignore_patterns("__pycache__"))
+    install_legacy(root)
     (root / ".codex").mkdir()
     (root / ".trellis/config.yaml").write_text("packages:\n  cli:\n    path: crates\ndefault_package: cli\n")
     py = [sys.executable, str(scripts / "task.py")]
@@ -94,8 +94,7 @@ with tempfile.TemporaryDirectory(prefix="trellis lifecycle ") as tmp:
 if native:
     with tempfile.TemporaryDirectory(prefix="trellis hooks ") as tmp:
         repo = Path(tmp)
-        shutil.copytree(source / ".trellis/scripts", repo / ".trellis/scripts",
-                        ignore=shutil.ignore_patterns("__pycache__"))
+        install_legacy(repo)
         events = ["after_create", "after_start", "after_finish", "after_archive"]
         (repo / ".trellis/config.yaml").write_text(
             "hooks:\n" + "".join(f"  {event}:\n    - echo {event} >> events.txt\n" for event in events)
@@ -177,8 +176,7 @@ if native:
         # AC-6: noisy after_create & after_archive hooks never pollute stdout
         repo4 = base / "ac6-hooks"
         repo4.mkdir()
-        shutil.copytree(source / ".trellis/scripts", repo4 / ".trellis/scripts",
-                        ignore=shutil.ignore_patterns("__pycache__"))
+        install_legacy(repo4)
         (repo4 / ".trellis/config.yaml").write_text(
             "hooks:\n  after_create:\n    - echo HOOK_NOISE_CREATE && exit 1\n  after_archive:\n    - echo HOOK_NOISE_ARCHIVE && exit 1\n"
         )

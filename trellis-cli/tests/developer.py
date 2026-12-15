@@ -4,12 +4,12 @@ import json
 import re
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import tempfile
 
-source = Path(__file__).resolve().parents[2]
+from legacy_fixture import install_legacy
+
 binary = [str(Path(sys.argv[1]).resolve())] if len(sys.argv) > 1 else None
 env = {k: v for k, v in os.environ.items()
        if not k.startswith(("GIT_", "TRELLIS_"))}
@@ -31,16 +31,7 @@ def python(script, *args):
 def exercise(base, use_native):
     root = base / "main tree"
     trellis = root / ".trellis"
-    shutil.copytree(source / ".trellis/scripts", trellis / "scripts",
-                    ignore=shutil.ignore_patterns("__pycache__"))
-    workflow = source / ".trellis/workflow.md"
-    if workflow.exists():
-        shutil.copyfile(workflow, trellis / "workflow.md")
-    else:
-        (trellis / "workflow.md").write_text(
-            "## Phase Index\n\nExample\n## Phase 1: Plan\n#### 2.1 Example\n"
-            "[codex-sub-agent]\nSelected\n[/codex-sub-agent]\n[Claude Code]\nOther\n[/Claude Code]\n"
-        )
+    install_legacy(root)
     for args in (["init", "-q", "-b", "main"], ["config", "user.name", "Fixture"],
                  ["config", "user.email", "fixture@example.invalid"], ["add", ".trellis"],
                  ["commit", "-qm", "fixture"]):

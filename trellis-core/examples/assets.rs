@@ -81,8 +81,8 @@ fn compile(root: &Path) -> Result<[(String, Vec<u8>); 2]> {
             known.push(json!(digest));
         }
     }
-    // The tracked workflow is the source copy. Frozen workflows only identify migration inputs.
-    let current = fs::read_to_string(root.join("../../.trellis/workflow.md"))?;
+    // Verify the vendored workflow against its release digest. Frozen workflows only identify migration inputs.
+    let current = fs::read_to_string(root.join("pstack-ste.md"))?;
     let digest = Sha256::digest(current.replace("\r\n", "\n"));
     let source = versions["workflow_source"]
         .as_str()
