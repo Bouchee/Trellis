@@ -109,7 +109,7 @@ Use `trellis --version` for the program and `trellis version --json` for all thr
 Build locally on the maintainer's Mac, Windows PC and Ubuntu WSL instance. Use GitHub for source, tags and release downloads only. Pushing a tag does not build or publish a release.
 
 1. Review the Cargo version and `trellis-cli/distribution/notes/<tag>.md`. Use a clean checkout of the same tagged commit on all three hosts. Compare `git rev-parse HEAD` with the tag's commit. For an exported source archive, verify its digest after transfer and set `GITHUB_SHA` to the full source commit for packaging.
-2. Run the [development checks](#development) on each host. Build the test signer with `cargo build --locked --example sign`. Keep release credentials off the build hosts during tests.
+2. Run the [development checks](#development) on each host. Build the signer and release tool together with `cargo build --locked --example sign --example release`. Keep release credentials off the build hosts during tests.
 3. From the repository root, build the native executable using the command for the host.
 
 | Host | Build | Executable |
@@ -118,15 +118,23 @@ Build locally on the maintainer's Mac, Windows PC and Ubuntu WSL instance. Use G
 | Windows x64 with native GNU toolchain | `cargo build --release --locked` | `target/release/trellis-rs.exe` |
 | Ubuntu WSL x64 | `RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --locked --target x86_64-unknown-linux-gnu` | `target/x86_64-unknown-linux-gnu/release/trellis-rs` |
 
-4. Use Python 3.12 or later. Replace `BINARY` with the executable path above. Choose a fresh destination for each build. The Linux check rejects dynamic dependencies.
+4. Replace `BINARY` with the executable path above. Choose a fresh destination for each build. The Linux check rejects dynamic dependencies.
 
 ```sh
-python trellis-cli/distribution/package.py BINARY target/dist
-python trellis-cli/tests/release.py target/dist
+cargo run --locked --example package -- BINARY target/dist
+TRELLIS_PACKAGE="$PWD/target/dist" cargo test --locked --test release -- --ignored
+```
+
+On Windows use PowerShell with PowerShell 7 available as `pwsh`. Linux requires `readelf` and macOS requires `codesign`. To rehearse an upgrade and rollback, also set `TRELLIS_PREVIOUS_BIN` to the absolute path of an older native executable. These tests use disposable keys.
+
+```powershell
+cargo run --locked --example package -- BINARY target/dist
+$env:TRELLIS_PACKAGE = (Resolve-Path target/dist).Path
+cargo test --locked --test release -- --ignored
 ```
 
 5. Copy each tested directory to the Mac under `target/packages/`. Name the directories `trellis-macos-arm64`, `trellis-windows-amd64` and `trellis-linux-amd64`. Verify each SHA256SUMS and check BUILD.txt against the tag.
-6. In the clean tagged checkout on the Mac, run `python3 trellis-cli/distribution/release.py target/packages target/signed TAG COMMIT` with the actual tag and full commit. Supply the Ed25519 PKCS#8 PEM from Keychain as `TRELLIS_RELEASE_PRIVATE_KEY` and the independently verified public key hex as `TRELLIS_RELEASE_PUBLIC_KEY` only to that process. The signer checks the installer trust anchor and the three manifests. Keep private keys out of files, logs and uploads.
+6. In the clean tagged checkout on the Mac, run `target/debug/examples/release target/packages target/signed TAG COMMIT` with the actual tag and full commit. Supply the Ed25519 PKCS#8 PEM from Keychain as `TRELLIS_RELEASE_PRIVATE_KEY` and the independently verified public key hex as `TRELLIS_RELEASE_PUBLIC_KEY` only to that process. The signer checks the installer trust anchor and the three manifests. Keep private keys out of files, logs and uploads.
 7. Verify the Ed25519 signature on SHA256SUMS and check all three archives. Push the reviewed tag if needed. For a candidate, run `gh release create "$tag" target/signed/* --verify-tag --prerelease --notes-file "trellis-cli/distribution/notes/$tag.md"` with the tag variable set. Omit `--prerelease` only for an approved stable release. Download the five published files to a fresh directory and compare them byte for byte with the signed output.
 
 ## Upgrade and migration previews
@@ -222,6 +230,6 @@ cargo test --locked --test legacy_handoff -- --ignored
 ```
 
 With all prerequisites present, run `cargo test --locked --test 'legacy_*' -- --include-ignored`.
-A skipped check provides no evidence of compatibility. Distribution tooling still uses Python.
+A skipped check provides no evidence of compatibility. Packaging and signing use Rust examples and do not require Python.
 
 Run `cargo run --locked --example assets -- --check` to verify the native bundles.
