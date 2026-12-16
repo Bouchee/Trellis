@@ -109,7 +109,7 @@ Use `trellis --version` for the program and `trellis version --json` for all thr
 Build locally on the maintainer's Mac, Windows PC and Ubuntu WSL instance. Use GitHub for source, tags and release downloads only. Pushing a tag does not build or publish a release.
 
 1. Review the Cargo version and `trellis-cli/distribution/notes/<tag>.md`. Use a clean checkout of the same tagged commit on all three hosts. Compare `git rev-parse HEAD` with the tag's commit. For an exported source archive, verify its digest after transfer and set `GITHUB_SHA` to the full source commit for packaging.
-2. Run the [development checks](#development) on each host. Build the test signer with `cargo build --locked --example sign`. Keep release credentials off the build hosts during tests.
+2. Run the [development checks](#development) on each host. Build the signer and release tool together with `cargo build --locked --example sign --example release`. Keep release credentials off the build hosts during tests.
 3. From the repository root, build the native executable using the command for the host.
 
 | Host | Build | Executable |
@@ -118,15 +118,23 @@ Build locally on the maintainer's Mac, Windows PC and Ubuntu WSL instance. Use G
 | Windows x64 with native GNU toolchain | `cargo build --release --locked` | `target/release/trellis-rs.exe` |
 | Ubuntu WSL x64 | `RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --locked --target x86_64-unknown-linux-gnu` | `target/x86_64-unknown-linux-gnu/release/trellis-rs` |
 
-4. Use Python 3.12 or later. Replace `BINARY` with the executable path above. Choose a fresh destination for each build. The Linux check rejects dynamic dependencies.
+4. Replace `BINARY` with the executable path above. Choose a fresh destination for each build. The Linux check rejects dynamic dependencies.
 
 ```sh
-python trellis-cli/distribution/package.py BINARY target/dist
-python trellis-cli/tests/release.py target/dist
+cargo run --locked --example package -- BINARY target/dist
+TRELLIS_PACKAGE="$PWD/target/dist" cargo test --locked --test release -- --ignored
+```
+
+On Windows use PowerShell with PowerShell 7 available as `pwsh`. Linux requires `readelf` and macOS requires `codesign`. To rehearse an upgrade and rollback, also set `TRELLIS_PREVIOUS_BIN` to the absolute path of an older native executable. These tests use disposable keys.
+
+```powershell
+cargo run --locked --example package -- BINARY target/dist
+$env:TRELLIS_PACKAGE = (Resolve-Path target/dist).Path
+cargo test --locked --test release -- --ignored
 ```
 
 5. Copy each tested directory to the Mac under `target/packages/`. Name the directories `trellis-macos-arm64`, `trellis-windows-amd64` and `trellis-linux-amd64`. Verify each SHA256SUMS and check BUILD.txt against the tag.
-6. In the clean tagged checkout on the Mac, run `python3 trellis-cli/distribution/release.py target/packages target/signed TAG COMMIT` with the actual tag and full commit. Supply the Ed25519 PKCS#8 PEM from Keychain as `TRELLIS_RELEASE_PRIVATE_KEY` and the independently verified public key hex as `TRELLIS_RELEASE_PUBLIC_KEY` only to that process. The signer checks the installer trust anchor and the three manifests. Keep private keys out of files, logs and uploads.
+6. In the clean tagged checkout on the Mac, run `target/debug/examples/release target/packages target/signed TAG COMMIT` with the actual tag and full commit. Supply the Ed25519 PKCS#8 PEM from Keychain as `TRELLIS_RELEASE_PRIVATE_KEY` and the independently verified public key hex as `TRELLIS_RELEASE_PUBLIC_KEY` only to that process. The signer checks the installer trust anchor and the three manifests. Keep private keys out of files, logs and uploads.
 7. Verify the Ed25519 signature on SHA256SUMS and check all three archives. Push the reviewed tag if needed. For a candidate, run `gh release create "$tag" target/signed/* --verify-tag --prerelease --notes-file "trellis-cli/distribution/notes/$tag.md"` with the tag variable set. Omit `--prerelease` only for an approved stable release. Download the five published files to a fresh directory and compare them byte for byte with the signed output.
 
 ## Upgrade and migration previews
@@ -159,19 +167,69 @@ Stop syncing the disposable copy, ensure each recipient's native CLI supports th
 
 ## Development
 
-Build with `cargo build --locked`. The development binary is named trellis-rs. Run tests/portable.py with the executable path as its argument. Run `cargo fmt --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings` and `cargo test --workspace --locked` locally. After tests, run `cargo build --locked` again. The test dependency enables `serde_json/preserve_order` and can change JSON key order. Run `python3 trellis-cli/tests/portable.py target/debug/trellis-rs target/shared.json` and compare the SHA-256 of the output with `trellis-cli/tests/shared.sha256`.
-
-The legacy-fixtures feature builds a separate CLI from the frozen 0.6.17 resource bundles. To reproduce a migration test locally run these commands from the repository root (append .exe to executable paths on Windows).
+The regular Rust tests require Cargo and Git. They do not require Python. The upgrade test builds a temporary older CLI offline and uses disposable signing keys.
 
 ```sh
-cargo build --locked
-cargo build --locked --features trellis-rs/legacy-fixtures --target-dir target/legacy
-python3 trellis-cli/tests/migrate_native.py target/debug/trellis-rs target/legacy/debug/trellis-rs
-# With the v0.6.17 commit available locally, repeat with the released scripts.
-python3 trellis-cli/tests/migrate_native.py target/debug/trellis-rs target/legacy/debug/trellis-rs --released-scripts
+cargo fmt --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
 ```
 
+Run the shared platform digest check against a standalone build. The test dependency enables `serde_json/preserve_order`, which can change JSON key order. Keep the standalone executable outside the test build directory. Use an absolute path for `TRELLIS_TEST_BIN`. On Windows, append `.exe` to the executable name.
+
+```sh
+cargo build --locked --target-dir target/standalone
+TRELLIS_TEST_BIN="$PWD/target/standalone/debug/trellis-rs" cargo test --locked --test portable
+```
+
+The portable test checks the standalone digest against `trellis-cli/tests/shared.sha256`. Review differences before changing that file.
+
+Run these additional tests separately:
+
+- With Bun installed, run `cargo test --locked --test pi_recovery -- --ignored` for the generated Pi extension.
+- On the producing Linux runner, set `GITHUB_OUTPUT` to a fresh output file. Run `cargo test --locked --test exchange -- --ignored export_workspace --nocapture`.
+- Forward the eight outputs `part0` through `part7` as `PART0` through `PART7` on the receiving runner. Run `cargo test --locked --test exchange -- --ignored import_workspace --nocapture`. A local round trip runs by default.
+
+### Historical compatibility
+
+The Rust tests create disposable projects. They do not read a developer's local Trellis workspace.
+Default tests run without Python. The optional reference groups below have separate prerequisites.
+Run these commands from the repository root. On Windows, use the corresponding shell syntax and append `.exe` to binary paths.
+
+**Original Python implementation.** The tests unpack the frozen scripts from `trellis-core/assets/legacy-templates.json.gz`.
+Set `TRELLIS_PYTHON` to select an interpreter. The default is `python3` on Unix and `python` on Windows.
+
+```sh
+cargo test --locked --test legacy_developer --test legacy_lifecycle --test legacy_parity -- --include-ignored
+```
+
+**Frozen CLI.** Keep this build in its own target directory. It provides historical templates for migration and update tests.
+
+```sh
+cargo build --locked --features trellis-rs/legacy-fixtures --target-dir target/legacy
+export TRELLIS_LEGACY_BIN="$PWD/target/legacy/debug/trellis-rs"
+cargo test --locked --test legacy_migrate -- --ignored frozen_scripts
+cargo test --locked --test legacy_project -- --ignored legacy_projects
+cargo test --locked --test legacy_update -- --ignored --exact preview
+```
+
+**Released scripts.** Set `TRELLIS_RELEASED_REPO` to the absolute path of a trusted Git checkout containing commit `833a5846d18ad7a5ccd8c41c876d89cc936f5fd9`.
+The test checks the local repository by default. It fails if the required objects are missing. It does not fetch history.
+
+```sh
+cargo test --locked --test legacy_migrate -- --ignored released_scripts
+```
+
+**Independent comparison.** Set `TRELLIS_REFERENCE_BIN` to a separately built compatible reference executable.
+A copy of the candidate is rejected. Record both source revisions and executable hashes.
+The matching handoff case requires identical initial templates. The published case also exercises user edits.
+
+```sh
+cargo test --locked --test legacy_project --test legacy_update -- --ignored compare_
+cargo test --locked --test legacy_handoff -- --ignored
+```
+
+With all prerequisites present, run `cargo test --locked --test 'legacy_*' -- --include-ignored`.
+A skipped check provides no evidence of compatibility. Packaging and signing use Rust examples and do not require Python.
+
 Run `cargo run --locked --example assets -- --check` to verify the native bundles.
-The optional comparison tests accept a separate executable. Run `project.py BINARY --compare REFERENCE` for initialization.
-Use `update.py LEGACY --compare REFERENCE` and `handoff.py LEGACY REFERENCE` with two compatible legacy builds.
-The normal test suite uses the frozen legacy fixtures and the shared platform digest.
