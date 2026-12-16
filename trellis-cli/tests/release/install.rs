@@ -120,9 +120,8 @@ pub fn check(folder: &Path, public: &str) {
         );
     }
 
-    let Some(old) = env::var_os("TRELLIS_PREVIOUS_BIN") else {
-        return;
-    };
+    let old = env::var_os("TRELLIS_PREVIOUS_BIN")
+        .expect("Set TRELLIS_PREVIOUS_BIN for upgrade and rollback");
     let previous = fs::read(&old).unwrap();
     let pin = format!("{:x}", Sha256::digest(&previous));
     let helper = base.join(format!("upgrade-helper{}", env::consts::EXE_SUFFIX));
@@ -138,6 +137,11 @@ pub fn check(folder: &Path, public: &str) {
         cmd
     };
     run(in_project(&live).args(["init", "--codex", "--yes", "--user", "alice"]));
+    run(in_project(&live).args(["task", "create", "Keep", "-d", "Preserve task data"]));
+    let tasks = project.join(".trellis/tasks");
+    let original_tasks = snapshot(&tasks);
+    let user_file = project.join("notes.txt");
+    fs::write(&user_file, "user notes").unwrap();
     let before = snapshot(&project);
     let upgrade = || {
         let mut cmd = in_project(&helper);
@@ -160,11 +164,15 @@ pub fn check(folder: &Path, public: &str) {
     run(upgrade().args(["--rollback", &pin, "--yes"]));
     assert!(fs::read(&live).unwrap() == previous);
     assert_eq!(snapshot(&project), before);
+    run(in_project(&exe).args(["update", "--dry-run"]));
+    assert_eq!(snapshot(&project), before);
     run(in_project(&exe).args(["update", "--no-backup"]));
     assert_eq!(
         fs::read_to_string(project.join(".trellis/.version")).unwrap(),
         version
     );
+    assert_eq!(snapshot(&tasks), original_tasks);
+    assert_eq!(fs::read_to_string(user_file).unwrap(), "user notes");
     assert_eq!(run(in_project(&exe).args(["developer", "get"])), "alice");
     assert!(run(in_project(&exe).arg("update")).contains("No changes needed"));
 }

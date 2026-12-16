@@ -67,7 +67,8 @@ impl Store<'_> {
             let mut prefix = PathBuf::new();
             for part in candidate.components() {
                 prefix.push(part);
-                if prefix.canonicalize().as_ref().ok() == Some(&root) {
+                // A bare Windows drive such as C: resolves to its current directory.
+                if prefix.is_absolute() && prefix.canonicalize().as_ref().ok() == Some(&root) {
                     let suffix = candidate
                         .strip_prefix(&prefix)?
                         .to_str()

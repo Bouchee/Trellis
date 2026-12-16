@@ -114,6 +114,29 @@ pub fn check_identity(signer: &mut Command, commit: &str) -> Result<()> {
     if !head.status.success() || std::str::from_utf8(&head.stdout)?.trim() != commit {
         return Err("Checked-out commit differs from the release commit".into());
     }
+    check_checkout(Path::new(HERE), commit)
+}
+
+pub fn check_checkout(dir: &Path, commit: &str) -> Result<()> {
+    let git = |args: &[&str]| {
+        Command::new("git")
+            .current_dir(dir)
+            .env_remove("TRELLIS_RELEASE_PRIVATE_KEY")
+            .args(args)
+            .output()
+    };
+    let tag = git(&[
+        "rev-parse",
+        "--verify",
+        &format!("refs/tags/rust-v{VERSION}^{{commit}}"),
+    ])?;
+    if !tag.status.success() || std::str::from_utf8(&tag.stdout)?.trim() != commit {
+        return Err("Missing release tag or tag points to a different commit".into());
+    }
+    let status = git(&["status", "--porcelain", "--untracked-files=all"])?;
+    if !status.status.success() || !status.stdout.is_empty() {
+        return Err("Release requires a clean working tree".into());
+    }
     Ok(())
 }
 

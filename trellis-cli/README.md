@@ -86,7 +86,7 @@ Core commands and managed hooks run without Python or Node. Git operations requi
 
 ## Google Antigravity
 
-Build 1.0.2-rc.2 and put the resulting binary on PATH as `trellis` for each client. Verify `trellis --version` in the client environment. For an existing native 1.0.1 project, review `trellis update --dry-run` and apply `trellis update` first.
+Build 1.0.2-rc.3 and put the resulting binary on PATH as `trellis` for each client. Verify `trellis --version` in the client environment. For an existing native 1.0.1 project, review `trellis update --dry-run` and apply `trellis update` first.
 
 Run `trellis init --antigravity` or `trellis init codex antigravity`. The IDE, CLI and App use shared `.agents/skills/` and the root `AGENTS.md`. Trellis leaves existing `.agent/skills/` files untouched. Start with `/trellis-start` and resume with `/trellis-continue`. These [skill commands replace deprecated workflows](https://antigravity.google/docs/migration/workflows-to-skills/). Trellis runs inline on Antigravity.
 
@@ -122,19 +122,20 @@ Build locally on the maintainer's Mac, Windows PC and Ubuntu WSL instance. Use G
 
 ```sh
 cargo run --locked --example package -- BINARY target/dist
-TRELLIS_PACKAGE="$PWD/target/dist" cargo test --locked --test release -- --ignored
+TRELLIS_PREVIOUS_BIN="$PWD/target/previous/trellis" TRELLIS_PACKAGE="$PWD/target/dist" cargo test --locked --test release -- --ignored
 ```
 
-On Windows use PowerShell with PowerShell 7 available as `pwsh`. Linux requires `readelf` and macOS requires `codesign`. To rehearse an upgrade and rollback, also set `TRELLIS_PREVIOUS_BIN` to the absolute path of an older native executable. These tests use disposable keys.
+On Windows use PowerShell with PowerShell 7 available as `pwsh`. Linux requires `readelf` and macOS requires `codesign`. The release test requires `TRELLIS_PREVIOUS_BIN` (absolute path to an older native executable). Run the test twice per host, once with 1.0.2-rc.2 and once with 1.0.1. For example, use the previous executable under target/previous/ shown below. These tests use disposable keys.
 
 ```powershell
 cargo run --locked --example package -- BINARY target/dist
+$env:TRELLIS_PREVIOUS_BIN = (Resolve-Path target/previous/trellis.exe).Path
 $env:TRELLIS_PACKAGE = (Resolve-Path target/dist).Path
 cargo test --locked --test release -- --ignored
 ```
 
 5. Copy each tested directory to the Mac under `target/packages/`. Name the directories `trellis-macos-arm64`, `trellis-windows-amd64` and `trellis-linux-amd64`. Verify each SHA256SUMS and check BUILD.txt against the tag.
-6. In the clean tagged checkout on the Mac, run `target/debug/examples/release target/packages target/signed TAG COMMIT` with the actual tag and full commit. Supply the Ed25519 PKCS#8 PEM from Keychain as `TRELLIS_RELEASE_PRIVATE_KEY` and the independently verified public key hex as `TRELLIS_RELEASE_PUBLIC_KEY` only to that process. The signer checks the installer trust anchor and the three manifests. Keep private keys out of files, logs and uploads.
+6. In the clean tagged checkout on the Mac, run `target/debug/examples/release target/packages target/signed TAG COMMIT` with the actual tag and full commit. Supply the Ed25519 PKCS#8 PEM from Keychain as `TRELLIS_RELEASE_PRIVATE_KEY` and the independently verified public key hex as `TRELLIS_RELEASE_PUBLIC_KEY` only to that process. The release tool requires a clean working tree and a local tag pointing to HEAD. It checks the installer trust anchor and the three manifests. Keep private keys out of files, logs and uploads.
 7. Verify the Ed25519 signature on SHA256SUMS and check all three archives. Push the reviewed tag if needed. For a candidate, run `gh release create "$tag" target/signed/* --verify-tag --prerelease --notes-file "trellis-cli/distribution/notes/$tag.md"` with the tag variable set. Omit `--prerelease` only for an approved stable release. Download the five published files to a fresh directory and compare them byte for byte with the signed output.
 
 ## Upgrade and migration previews

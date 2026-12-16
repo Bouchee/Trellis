@@ -46,7 +46,7 @@ fn unpack(path: &Path, exe: &str, installer: &str) -> Files {
 }
 
 #[test]
-#[ignore = "requires TRELLIS_PACKAGE and prebuilt sign and release examples"]
+#[ignore = "requires TRELLIS_PACKAGE, TRELLIS_PREVIOUS_BIN and prebuilt sign and release examples"]
 fn signed_release() -> Result<()> {
     let source =
         Path::new(&env::var_os("TRELLIS_PACKAGE").expect("Set TRELLIS_PACKAGE")).canonicalize()?;
@@ -57,9 +57,7 @@ fn signed_release() -> Result<()> {
     let tmp = tempfile::tempdir()?;
     let base = tmp.path().canonicalize()?;
     let output = base.join("assets");
-    let examples = env::current_exe()?
-        .parent()
-        .unwrap()
+    let examples = Path::new(env!("CARGO_BIN_EXE_trellis-rs"))
         .parent()
         .unwrap()
         .join("examples");
@@ -100,14 +98,14 @@ fn signed_release() -> Result<()> {
     .contains("Release public key missing or inconsistent"));
     assert!(!output.exists());
     // Test the release executable's checkout gate without a real key or checkout.
-    let repo = base.join("fixture.git");
+    let repo = tmp.path().join("fixture.git");
     run(Command::new("git")
         .args(["init", "--bare", "-q"])
         .arg(&repo));
     fs::write(repo.join("HEAD"), format!("{commit}\n"))?;
     for (candidate, error) in [
         ("0".repeat(40), "Checked-out commit differs"),
-        (commit.to_owned(), "Expected matching release tag"),
+        (commit.to_owned(), "Missing release tag"),
     ] {
         assert!(fail(
             example("release")
@@ -209,5 +207,39 @@ fn signed_release() -> Result<()> {
             .map(|(name, hash)| format!("{hash}  {name}\n"))
             .collect::<String>()
     );
+    Ok(())
+}
+
+#[test]
+fn release_checkout() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let git = |args: &[&str]| run(Command::new("git").current_dir(dir.path()).args(args));
+    git(&["init", "-q"]);
+    git(&[
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.org",
+        "-c",
+        "commit.gpgSign=false",
+        "commit",
+        "--allow-empty",
+        "-qm",
+        "fixture",
+    ]);
+    let head = git(&["rev-parse", "HEAD"]);
+    assert!(check_checkout(dir.path(), &head).is_err());
+    git(&[
+        "-c",
+        "tag.gpgSign=false",
+        "tag",
+        &format!("rust-v{VERSION}"),
+    ]);
+    check_checkout(dir.path(), &head)?;
+    assert!(check_checkout(dir.path(), &"0".repeat(40)).is_err());
+    fs::write(dir.path().join("untracked"), "change")?;
+    assert!(check_checkout(dir.path(), &head).is_err());
+    git(&["add", "untracked"]);
+    assert!(check_checkout(dir.path(), &head).is_err());
     Ok(())
 }
