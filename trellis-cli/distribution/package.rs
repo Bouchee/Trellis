@@ -167,6 +167,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let out = cli(&["--version"]);
     assert_eq!(out, format!("trellis {version}"));
+    assert_eq!(
+        format!("{:x}", Sha256::digest(fs::read(&installed)?)),
+        checksum
+    );
     cli(&["init", "--codex", "--yes", "--user", "fixture"]);
     assert!(!project.join(".trellis/scripts").try_exists()?);
     assert_eq!(

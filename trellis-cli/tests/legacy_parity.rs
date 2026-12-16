@@ -12,9 +12,12 @@ fn task_list_matches_python() {
     let nested = root.join("trellis-cli/tests");
     fs::create_dir_all(&nested).unwrap();
     legacy::install(&root);
-    let mut git = Command::new("git");
-    isolate(&mut git, &root);
-    run(git.args(["init", "-q", "-b", "main"]));
+    let git = |args: &[&str]| {
+        let mut cmd = Command::new("git");
+        isolate(&mut cmd, &root);
+        run(cmd.args(args))
+    };
+    git(&["init", "-q", "-b", "fixture/parity"]);
     let native = || {
         let mut cmd = cli(&root);
         cmd.current_dir(&nested).env("TRELLIS_DEVELOPER", "zerob");
@@ -57,8 +60,22 @@ fn task_list_matches_python() {
             if flags.is_empty() { 2 } else { 1 }
         );
         if flags.is_empty() {
-            reference["branch"] = json!("main");
+            reference["branch"] = json!(git(&["branch", "--show-current"]));
             reference["developer"] = json!("zerob");
+            assert_eq!(read(native().args(["context", "--json"])), reference);
+            git(&[
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=test@example.invalid",
+                "commit",
+                "--allow-empty",
+                "-m",
+                "fixture",
+            ]);
+            git(&["checkout", "--detach", "HEAD"]);
+            assert!(git(&["branch", "--show-current"]).is_empty());
+            reference["branch"] = Value::Null;
             assert_eq!(read(native().args(["context", "--json"])), reference);
         }
         if flags == ["--mine"] {

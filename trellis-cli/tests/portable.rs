@@ -258,7 +258,16 @@ fn isolated_workspace() {
     ] {
         let settings: Value = serde_json::from_slice(&initial[path]).unwrap();
         let hooks = &settings["hooks"];
-        for kind in ["startup", "resume", "clear", "compact", "fork"] {
+        let kinds = ["startup", "resume", "clear", "compact", "fork"];
+        // Count literal alternatives only after excluding wildcard or regex matchers.
+        for hook in hooks["SessionStart"].as_array().unwrap() {
+            assert!(hook["matcher"]
+                .as_str()
+                .unwrap()
+                .split('|')
+                .all(|event| kinds.contains(&event)));
+        }
+        for kind in kinds {
             if kind == "fork" && host == "droid" {
                 continue;
             }
@@ -324,23 +333,23 @@ fn isolated_workspace() {
         )
         .contains("<workflow-state>"));
     }
-    assert!(invoke(r, &HOOK).is_empty());
+    assert!(event(r, &HOOK, json!({})).is_empty());
     for host in ["codex", "claude", "droid"] {
         let prompt = ["hook", "inject-workflow-state", "--platform", host];
         let start = ["hook", "session-start", "--platform", host];
         for source in ["resume", "clear", "startup"] {
             event(r, &start, json!({"source":source}));
             assert!(event(r, &prompt, json!({"prompt":"no-trellis"})).is_empty());
-            assert!(invoke(r, &prompt).contains("UserPromptSubmit"));
+            assert!(event(r, &prompt, json!({})).contains("UserPromptSubmit"));
             for _ in 0..9 {
-                assert!(invoke(r, &prompt).is_empty());
+                assert!(event(r, &prompt, json!({})).is_empty());
             }
         }
         assert!(event(r, &start, json!({"source":"compact"})).contains("Status: in_progress"));
-        assert!(invoke(r, &prompt).is_empty());
+        assert!(event(r, &prompt, json!({})).is_empty());
         let in_session = |id: &str| run(cli(r).args(prompt).env("TRELLIS_CONTEXT_ID", id));
         assert!(in_session("another").contains("Status: no_task"));
-        assert!(invoke(r, &prompt).is_empty());
+        assert!(event(r, &prompt, json!({})).is_empty());
         for _ in 0..2 {
             assert!(!in_session("").is_empty());
         }
@@ -349,7 +358,7 @@ fn isolated_workspace() {
     assert!(input(cli(r).args(HOOK), "bad").is_empty());
     assert!(event(r, &HOOK, json!({"prompt":"No-Trellis"})).is_empty());
     assert!(!event(r, &HOOK, json!({"prompt":"no-trellis-other"})).is_empty());
-    assert!(run(cli(r).args(HOOK).env("TRELLIS_DISABLE_HOOKS", "1")).is_empty());
+    assert!(input(cli(r).args(HOOK).env("TRELLIS_DISABLE_HOOKS", "1"), "{}").is_empty());
     let agent = parse(&event(
         r,
         &["hook", "inject-subagent-context", "--platform", "codex"],

@@ -99,6 +99,32 @@ fn signed_release() -> Result<()> {
     )
     .contains("Release public key missing or inconsistent"));
     assert!(!output.exists());
+    // Test the release executable's checkout gate without a real key or checkout.
+    let repo = base.join("fixture.git");
+    run(Command::new("git")
+        .args(["init", "--bare", "-q"])
+        .arg(&repo));
+    fs::write(repo.join("HEAD"), format!("{commit}\n"))?;
+    for (candidate, error) in [
+        ("0".repeat(40), "Checked-out commit differs"),
+        (commit.to_owned(), "Expected matching release tag"),
+    ] {
+        assert!(fail(
+            example("release")
+                .arg(&base)
+                .arg(&output)
+                .arg("wrong-tag")
+                .arg(candidate)
+                .env("GIT_DIR", &repo)
+                .env_remove("TRELLIS_RELEASE_PRIVATE_KEY")
+                .env(
+                    "TRELLIS_RELEASE_PUBLIC_KEY",
+                    trellis_core::upgrade::installer::RELEASE_KEY
+                )
+        )
+        .contains(error));
+        assert!(!output.exists());
+    }
     assert!(TARGETS.iter().any(|t| t.0 == platform));
     for (p, name, installer) in TARGETS {
         let dir = base.join(format!("trellis-{p}"));
