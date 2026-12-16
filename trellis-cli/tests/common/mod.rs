@@ -108,3 +108,5 @@ pub fn snapshot(root: &Path) -> Snapshot {
     visit(root, root, &mut tree);
     tree
 }
+
+pub mod legacy;

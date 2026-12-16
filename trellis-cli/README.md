@@ -182,19 +182,46 @@ Run these additional tests separately:
 - On the producing Linux runner, set `GITHUB_OUTPUT` to a fresh output file. Run `cargo test --locked --test exchange -- --ignored export_workspace --nocapture`.
 - Forward the eight outputs `part0` through `part7` as `PART0` through `PART7` on the receiving runner. Run `cargo test --locked --test exchange -- --ignored import_workspace --nocapture`. A local round trip runs by default.
 
-Python is still used for legacy comparisons and distribution tooling.
+### Historical compatibility
 
-The legacy-fixtures feature builds a separate CLI from the frozen 0.6.17 resource bundles. To reproduce a migration test locally run these commands from the repository root (append .exe to executable paths on Windows).
+The Rust tests create disposable projects. They do not read a developer's local Trellis workspace.
+Default tests run without Python. The optional reference groups below have separate prerequisites.
+Run these commands from the repository root. On Windows, use the corresponding shell syntax and append `.exe` to binary paths.
+
+**Original Python implementation.** The tests unpack the frozen scripts from `trellis-core/assets/legacy-templates.json.gz`.
+Set `TRELLIS_PYTHON` to select an interpreter. The default is `python3` on Unix and `python` on Windows.
 
 ```sh
-cargo build --locked
-cargo build --locked --features trellis-rs/legacy-fixtures --target-dir target/legacy
-python3 trellis-cli/tests/migrate_native.py target/debug/trellis-rs target/legacy/debug/trellis-rs
-# With the v0.6.17 commit available locally, repeat with the released scripts.
-python3 trellis-cli/tests/migrate_native.py target/debug/trellis-rs target/legacy/debug/trellis-rs --released-scripts
+cargo test --locked --test legacy_developer --test legacy_lifecycle --test legacy_parity -- --include-ignored
 ```
 
+**Frozen CLI.** Keep this build in its own target directory. It provides historical templates for migration and update tests.
+
+```sh
+cargo build --locked --features trellis-rs/legacy-fixtures --target-dir target/legacy
+export TRELLIS_LEGACY_BIN="$PWD/target/legacy/debug/trellis-rs"
+cargo test --locked --test legacy_migrate -- --ignored frozen_scripts
+cargo test --locked --test legacy_project -- --ignored legacy_projects
+cargo test --locked --test legacy_update -- --ignored --exact preview
+```
+
+**Released scripts.** Set `TRELLIS_RELEASED_REPO` to the absolute path of a trusted Git checkout containing commit `833a5846d18ad7a5ccd8c41c876d89cc936f5fd9`.
+The test checks the local repository by default. It fails if the required objects are missing. It does not fetch history.
+
+```sh
+cargo test --locked --test legacy_migrate -- --ignored released_scripts
+```
+
+**Independent comparison.** Set `TRELLIS_REFERENCE_BIN` to a separately built compatible reference executable.
+A copy of the candidate is rejected. Record both source revisions and executable hashes.
+The matching handoff case requires identical initial templates. The published case also exercises user edits.
+
+```sh
+cargo test --locked --test legacy_project --test legacy_update -- --ignored compare_
+cargo test --locked --test legacy_handoff -- --ignored
+```
+
+With all prerequisites present, run `cargo test --locked --test 'legacy_*' -- --include-ignored`.
+A skipped check provides no evidence of compatibility. Distribution tooling still uses Python.
+
 Run `cargo run --locked --example assets -- --check` to verify the native bundles.
-The optional comparison tests accept a separate executable. Run `project.py BINARY --compare REFERENCE` for initialization.
-Use `update.py LEGACY --compare REFERENCE` and `handoff.py LEGACY REFERENCE` with two compatible legacy builds.
-The migration tests use frozen legacy fixtures.
