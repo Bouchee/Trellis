@@ -91,6 +91,7 @@ impl Store<'_> {
         let total = cap("max_total_bytes", 131072);
         let file = cap("max_file_bytes", 32768);
         let artifact = cap("max_artifact_bytes", 65536);
+        let documents = ["prd.md", "design.md", "implement.md"].map(|name| format!("{dir}/{name}"));
         let mut sources = Vec::new();
         let mut omitted = Vec::new();
         if role != "research" {
@@ -111,19 +112,33 @@ impl Store<'_> {
                         continue;
                     }
                     let path = manage::entry_path(&row)?.ok_or("Missing context file path")?;
-                    if !checked(self.root, &path)?.is_dir() {
-                        sources.push((path, file));
+                    let source = checked(self.root, &path)?;
+                    if source.is_dir() {
+                        continue;
                     }
+                    // Fold case variants only when the filesystem resolves both names identically.
+                    let mut key = path;
+                    for doc in &documents {
+                        if key != *doc && key.eq_ignore_ascii_case(doc) && source.is_file() {
+                            let canonical = checked(self.root, doc)?;
+                            if canonical.is_file()
+                                && canonical.canonicalize()? == source.canonicalize()?
+                            {
+                                key = doc.clone();
+                                break;
+                            }
+                        }
+                    }
+                    sources.push((key, file));
                 }
             }
             if sources.is_empty() && self.dispatch(platform).0 != DispatchMode::Inline {
                 sources.push((key, 0));
             }
         }
-        for name in ["prd.md", "design.md", "implement.md"] {
-            let key = format!("{dir}/{name}");
-            if name == "prd.md" || checked(self.root, &key)?.try_exists()? {
-                sources.push((key, artifact));
+        for (rank, key) in documents.iter().enumerate() {
+            if rank == 0 || checked(self.root, key)?.try_exists()? {
+                sources.push((key.clone(), artifact));
             }
         }
         let mut body = format!("Active task: {dir}\n");
@@ -131,41 +146,86 @@ impl Store<'_> {
         if pos > total {
             body.clear();
         }
+        // Allocate in priority order, then emit in the original manifest order.
         let mut seen = std::collections::BTreeSet::new();
-        for (key, limit) in sources {
-            if !seen.insert(key.clone()) {
-                continue;
-            }
-            let path = checked(self.root, &key)?;
-
+        sources.retain(|(key, _)| seen.insert(key.clone()));
+        let mut order = Vec::new();
+        let mut expected = pos;
+        for (index, (key, limit)) in sources.iter_mut().enumerate() {
+            let path = checked(self.root, key)?;
+            let size = path.metadata().map(|m| m.len() as usize).unwrap_or(0);
+            let rank = match documents.iter().position(|doc| doc == key) {
+                Some(rank) => {
+                    *limit = artifact;
+                    rank
+                }
+                // A file that already requires a follow-up read yields space first.
+                None => documents.len() + usize::from(size > *limit),
+            };
+            expected = expected.saturating_add(key.len() + 5).saturating_add(size);
+            order.push((rank, index, path, size));
+        }
+        order.sort_by_key(|entry| entry.0);
+        let mut blocks = vec![(String::new(), None); sources.len()];
+        let mut remaining = total.saturating_sub(pos);
+        let hint = format!(
+            "Inspect omitted via trellis context --mode agent --role {role} --platform {platform} --task <task-dir> --json. Use the path from the first Active task line. Read only missing safe text."
+        );
+        let short = "Check omitted in agent context JSON.";
+        let mut reserved = 0;
+        let mut later_docs = order
+            .iter()
+            .take_while(|x| x.0 < documents.len())
+            .map(|x| "\n[total_limit] ".len() + sources[x.1].0.len())
+            .sum::<usize>();
+        for (rank, index, path, size) in order {
+            let (key, limit) = &sources[index];
+            let (block, reason) = &mut blocks[index];
             let header = format!("\n## {key}\n");
-            let left = total.saturating_sub(body.len());
-            let available = left.saturating_sub(header.len());
-            let why = if limit == 0 {
+            // Protect full task documents. Reserve a recovery hint before the first
+            // reference or a task document that already cannot fit.
+            let reference = rank >= documents.len();
+            if !reference {
+                later_docs -= "\n[total_limit] ".len() + key.len();
+            }
+            let overflows = size.min(*limit) > remaining.saturating_sub(header.len());
+            if reserved == 0 && expected > total && (reference || overflows) {
+                let prefix = format!("\n[{} omitted] ", sources.len()).len();
+                for msg in [&hint[..], short] {
+                    let bytes = msg.len() + prefix;
+                    if bytes + later_docs <= remaining {
+                        reserved = bytes;
+                        remaining -= bytes;
+                        break;
+                    }
+                }
+            }
+            let mut available = remaining.saturating_sub(header.len());
+            if overflows {
+                // Leave space for paths of lower-priority documents that cannot be delivered.
+                available = available.saturating_sub(later_docs);
+            }
+            let why = if *limit == 0 {
                 "no_entries"
             } else if body.is_empty() || available == 0 {
                 "total_limit"
             } else {
-                match material(&path, available.min(limit)) {
+                match material(&path, available.min(*limit)) {
                     Ok((s, false)) => {
-                        body += &header;
-                        body += &s;
+                        *block = header + &s;
+                        remaining -= block.len();
                         continue;
                     }
-                    Ok((s, true)) => {
+                    Ok((mut s, true)) => {
                         let notice = "\n[truncated]";
-                        let mut n = s.len().min(available.saturating_sub(notice.len()));
-                        while !s.is_char_boundary(n) {
-                            n -= 1;
-                        }
-                        if n > 0 {
-                            body += &header;
-                            body += &s[..n];
-                            body += notice;
-                            omitted.push(json!({"path":key,"reason":"truncated"}));
+                        s.truncate(s.floor_char_boundary(available.saturating_sub(notice.len())));
+                        if !s.is_empty() {
+                            *block = header + &s + notice;
+                            remaining -= block.len();
+                            *reason = Some("truncated");
                             continue;
                         }
-                        if s.is_empty() && limit < available {
+                        if *limit < available {
                             "truncated"
                         } else {
                             "total_limit"
@@ -175,10 +235,26 @@ impl Store<'_> {
                 }
             };
             let notice = format!("\n[{why}] {key}");
-            if !body.is_empty() && notice.len() <= left {
-                body += &notice
+            if !body.is_empty() && notice.len() <= remaining {
+                remaining -= notice.len();
+                *block = notice;
             }
-            omitted.push(json!({"path":key,"reason":why}));
+            *reason = Some(why);
+        }
+        for ((key, _), (block, reason)) in sources.into_iter().zip(blocks) {
+            body += &block;
+            if let Some(why) = reason {
+                omitted.push(json!({"path":key,"reason":why}));
+            }
+        }
+        if !omitted.is_empty() && !body.is_empty() {
+            for msg in [&hint[..], short] {
+                let note = format!("\n[{} omitted] {msg}", omitted.len());
+                if note.len() <= remaining + reserved {
+                    body += &note;
+                    break;
+                }
+            }
         }
         if omitted.is_empty() {
             if !body.is_empty() && body.len() + MARKER.len() <= total {
