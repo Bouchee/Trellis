@@ -86,7 +86,7 @@ Core commands and managed hooks run without Python or Node. Git operations requi
 
 ## Google Antigravity
 
-Build 1.0.2-rc.4 and put the resulting binary on PATH as `trellis` for each client. Verify `trellis --version` in the client environment. For an existing native 1.0.1 project, review `trellis update --dry-run` and apply `trellis update` first.
+Build 1.0.2-rc.5 and put the resulting binary on PATH as `trellis` for each client. Verify `trellis --version` in the client environment. For an existing native 1.0.1 project, review `trellis update --dry-run` and apply `trellis update` first.
 
 Run `trellis init --antigravity` or `trellis init codex antigravity`. The IDE, CLI and App use shared `.agents/skills/` and the root `AGENTS.md`. Trellis leaves existing `.agent/skills/` files untouched. Start with `/trellis-start` and resume with `/trellis-continue`. These [skill commands replace deprecated workflows](https://antigravity.google/docs/migration/workflows-to-skills/). Trellis runs inline on Antigravity.
 
@@ -125,7 +125,7 @@ cargo run --locked --example package -- BINARY target/dist
 TRELLIS_PREVIOUS_BIN="$PWD/target/previous/trellis" TRELLIS_PACKAGE="$PWD/target/dist" cargo test --locked --test release -- --ignored
 ```
 
-On Windows use PowerShell with PowerShell 7 available as `pwsh`. Linux requires `readelf` and macOS requires `codesign`. The release test requires `TRELLIS_PREVIOUS_BIN` (absolute path to an older native executable). Run the test twice per host, once with 1.0.2-rc.3 and once with 1.0.1. For example, use the previous executable under target/previous/ shown below. These tests use disposable keys.
+On Windows use PowerShell with PowerShell 7 available as `pwsh`. Linux requires `readelf` and macOS requires `codesign`. The release test requires `TRELLIS_PREVIOUS_BIN` (absolute path to an older native executable). Run the test twice per host, once with 1.0.2-rc.4 and once with 1.0.1. For example, use the previous executable under target/previous/ shown below. These tests use disposable keys.
 
 ```powershell
 cargo run --locked --example package -- BINARY target/dist
