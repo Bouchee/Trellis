@@ -794,7 +794,7 @@
           true
         ],
         ".agents/skills/trellis-update-spec/SKILL.md": [
-          "codex/skills__trellis-update-spec__SKILL.md.tmpl",
+          "claude/skills__trellis-update-spec__SKILL.md.tmpl",
           true
         ],
         ".codex/agents/trellis-check.toml": [
@@ -1004,7 +1004,7 @@
           true
         ],
         ".agents/skills/trellis-update-spec/SKILL.md": [
-          "codex/skills__trellis-update-spec__SKILL.md.tmpl",
+          "claude/skills__trellis-update-spec__SKILL.md.tmpl",
           true
         ],
         ".factory/commands/trellis/continue.md": [
@@ -1214,7 +1214,7 @@
           true
         ],
         ".agents/skills/trellis-update-spec/SKILL.md": [
-          "codex/skills__trellis-update-spec__SKILL.md.tmpl",
+          "claude/skills__trellis-update-spec__SKILL.md.tmpl",
           true
         ],
         ".pi/agents/trellis-check.md": [
@@ -1440,7 +1440,7 @@
           true
         ],
         ".agents/skills/trellis-update-spec/SKILL.md": [
-          "codex/skills__trellis-update-spec__SKILL.md.tmpl",
+          "claude/skills__trellis-update-spec__SKILL.md.tmpl",
           true
         ],
         ".agents/hooks.json": [

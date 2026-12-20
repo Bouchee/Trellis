@@ -80,7 +80,6 @@
   "codex/skills__trellis-continue__SKILL.md.tmpl",
   "codex/skills__trellis-finish-work__SKILL.md.tmpl",
   "codex/skills__trellis-start__SKILL.md.tmpl",
-  "codex/skills__trellis-update-spec__SKILL.md.tmpl",
   "codex/agents__trellis-check.toml.tmpl",
   "codex/agents__trellis-implement.toml.tmpl",
   "codex/agents__trellis-research.toml.tmpl",

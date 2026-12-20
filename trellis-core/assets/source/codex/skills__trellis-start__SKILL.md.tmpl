@@ -1,73 +1,70 @@
 ---
 name: trellis-start
-description: "Initializes an AI development session by reading workflow guides, developer identity, git status, active tasks, and project guidelines from .trellis/. Classifies incoming tasks and routes to brainstorm, direct edit, or task workflow. Use when beginning a new coding session, resuming work, starting a new task, or re-establishing project context."
+description: "Load session context and route new requests."
 ---
 
-# Start Session
+# Start the session
 
-Load the compact Trellis session context manually when the startup hook has not supplied it.
+Replace `<platform>` with the platform from the session hook.
+Without a hook, identify the current client with `trellis context --help`.
+Run `trellis context --mode default` if the hook did not supply current state.
+Copy any full `Trellis update available:` line verbatim into the session summary.
+Load the Phase Index with `trellis context --mode phase --platform <platform>`.
+Run `trellis context --mode packages`.
+Read `.trellis/spec/guides/index.md` and each relevant `.trellis/spec/<package>/<layer>/index.md`.
 
----
+## Request Triage
 
-## Step 1: Current state
-Identity, git status, current task, active tasks, journal location.
+Without an active task, resolve any supplied ID, slug, or path with `trellis task list --json`.
+Read the matching `task.json`.
+Only for `in_progress`, run `trellis task bind <task-dir>` and verify with `trellis task current`.
+For `planning`, inspect artifacts directly.
+Do not run `trellis task start` to resume a task.
 
-```bash
-trellis context --mode default
-```
+Without a matching task, honor explicit requests to create or skip a task.
+Handle questions, analysis, and clear low-risk single changes directly.
+For complex work, ask once before task creation and planning.
 
-If this output includes a line beginning `Trellis update available:`, copy the full line verbatim when summarizing session context. Do not shorten operational command hints.
+## Select the step
 
-## Step 2: Workflow overview
-Compact Phase Index, request triage rules, planning artifact contract, and the step-detail command.
+- Planning without a PRD: Use `trellis-brainstorm` in 1.1.
+- Lightweight planning: Require `prd.md`.
+- Complex planning: Return to 1.1 for missing `design.md` or `implement.md`.
+- Sub-agent dispatch: Require real entries in both `implement.jsonl` and `check.jsonl`.
+  Return to 1.3 for missing, empty, or example-only manifests.
+- Ready artifacts with valid manifests or inline execution: Review in 1.4.
+  Require explicit approval of the latest plan before activation.
+- In progress: Resume implementation in 2.1 or check completed work in 2.2.
+- Passed checks: Review specifications in 3.3 before commits in 3.4.
+- Completed: Follow the archive procedure.
 
-```bash
-trellis context --mode phase --platform <platform>
-```
+Run `trellis context --mode phase --step <X.X> --platform <platform>` before each step.
+Follow required steps in order.
+Reuse completed once-only steps when their required outputs exist.
+Return to earlier steps when new evidence requires it.
 
-Full guide in `.trellis/workflow.md` (read on demand).
+## Apply the selected method
 
-## Step 3: Guideline indexes
-Discover packages + spec layers, then read each relevant index file.
+Read the header of `design.md` or `implement.md`, or `prd.md` for lightweight tasks.
+Accept only a standalone header line:
 
-```bash
-trellis context --mode packages
-cat .trellis/spec/guides/index.md
-cat .trellis/spec/<package>/<layer>/index.md   # for each relevant layer
-```
+`Execution method: trellis-poteto-mode (<playbook>)`
 
-Index files list the specific guideline docs to read when you actually start coding.
+Accept `prototype`, `feature`, or `prototype -> feature`.
+Ignore examples in prose, quotes, and code blocks.
+Honor the latest user selection, including a request to skip the playbook.
+Update the plan header and obsolete manifest entries accordingly.
+Load only the selected playbook for this step.
+Include applicable constraints in delegated instructions.
+After a prototype-only comparison, resume the normal workflow.
+Without a selection, follow the active workflow.
 
-## Step 4: Decide next action
-Replace `<platform>` with the platform from the session hook. Without a hook, use the current client's name from `trellis context --help`.
+## Skill routing
 
-From Step 1 you know the current task and status. Check the task directory:
-
-- **Active task status `planning` + no `prd.md`** → Phase 1.1. Load the `trellis-brainstorm` skill.
-- **Active task status `planning` + `prd.md` exists** → stay in Phase 1. Lightweight tasks can be PRD-only; complex tasks need `design.md` + `implement.md`. Load the relevant Phase 1 step detail before `trellis task start`.
-- **Active task status `in_progress`** → Phase 2 step 2.1. Load the step detail:
-  ```bash
-  trellis context --mode phase --step 2.1 --platform <platform>
-  ```
-- **No active task, but user supplied a task ID, slug, or path** → resolve the task directory and check `<task-dir>/task.json` (run `trellis task list --json` or read `task.json`). Only when `status` is `in_progress`, bind it with `trellis task bind <task-dir>` and verify with `trellis task current`. When `status` is `planning`, do **NOT** run `trellis task start` (it bypasses 1.4 review); inspect its artifacts directly and stay in Phase 1.
-- **No active task** → follow **Request Triage** in the Phase Index from Step 2. Handle questions, analysis, and clear low-risk one-step changes directly. Stop here if no task is needed. Honor explicit requests to create or skip a task. For complex work, ask once before creating a task and planning.
-
-Read the header of `design.md` or `implement.md` (use `prd.md` for a lightweight task).
-Look for a standalone header line of the form `Execution method: trellis-poteto-mode (<playbook>)`.
-Accept `prototype`, `feature`, or `prototype -> feature`. Ignore examples in prose, quotes, and code blocks.
-Honor the user's latest selection, including a request to skip a playbook. Record that preference in the plan and update the header and any obsolete playbook entries in the context manifests.
-Load only a selected playbook that applies to this step. With `prototype` alone, resume normal implementation after the comparison. Carry applicable constraints into sub-agent prompts. When no playbook applies, follow the active workflow.
-
----
-
-## Skill routing (quick reference)
-
-| User intent | Skill |
+| Action | Skill |
 |---|---|
-| New feature / unclear requirements | `trellis-brainstorm` |
-| About to write code | `trellis-before-dev` |
-| Done coding / quality check | `trellis-check` |
-| Stuck / fixed same bug multiple times | `trellis-break-loop` |
-| Learned something worth capturing | `trellis-update-spec` |
-
-Full rules + anti-rationalization table in `.trellis/workflow.md`.
+| Resolve requirements | `trellis-brainstorm` |
+| Prepare edits | `trellis-before-dev` |
+| Verify changes | `trellis-check` |
+| Diagnose repeated failures | `trellis-break-loop` |
+| Record a contract | `trellis-update-spec` |

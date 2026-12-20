@@ -1,71 +1,55 @@
 ---
 name: trellis-finish-work
-description: "Wrap up the current session: verify quality gate passed, remind user to commit, archive completed tasks, and record session progress to the developer journal. Use when done coding and ready to end the session."
+description: "Archive completed tasks and record the session after quality checks and work commits."
 ---
 
-# Finish Work
+# Finish work
 
-Wrap up the current session: archive the active task (and any other completed-but-unarchived tasks the user wants to clean up) and record the session journal. Code commits are NOT done here — those happen in workflow Phase 3.4 before you invoke this command.
+Confirm that quality checks and step 3.4 are complete.
+Do not run `git commit` in this step.
 
-## Step 1: Survey current state
+## Review the session
 
-```bash
-trellis context --mode record
-```
+Run `trellis context --mode record`.
+Identify the active task, other completed tasks, and recent work commits.
+Check acceptance criteria and integration status before marking other tasks complete.
+Ask once about archiving additional completed tasks.
+Exclude them by default.
 
-This prints:
+## Classify dirty paths
 
-- **My active tasks** — review whether any besides the current one are actually done (code merged, AC met) and should be archived this round.
-- **Git status** — quick visual on what's dirty.
-- **Recent commits** — you'll need their hashes in Step 4 for `--commit`.
+Run `git status --porcelain`.
+Exclude CLI records under `.trellis/workspace/` and `.trellis/tasks/` from the code check.
+Compare each remaining path with the PRD, manifests, and session edits.
 
-If `--mode record` surfaces other completed tasks not tied to the current session, surface them to the user with a one-shot confirmation: "These N tasks look done — archive them too in this round? [y/N]". Default is no; the current active task is always archived in Step 3 regardless.
+- Current task: List the paths and stop.
+  Return to step 3.4 before retrying `trellis-finish-work`.
+  Do not ask the user to commit.
+- Other work: Report these paths once and leave them unchanged.
+- Unclear ownership: Ask once which paths belong to this task.
+  Wait for the answer and classify those paths again.
 
-## Step 2: Sanity check — classify dirty paths
+## Archive completed tasks
 
-Run:
+Archive the completed active task and only the confirmed additional tasks.
+Skip this step if neither applies.
+For each task, run:
 
-```bash
-git status --porcelain
-```
-
-Filter out paths under `.trellis/workspace/` and `.trellis/tasks/` — those are managed by `trellis session add` and `trellis task archive` auto-commits and will appear dirty as part of this skill's own work.
-
-For each remaining dirty path, decide whether it belongs to **the current task** or to **other parallel work** (e.g., another terminal window editing the same repo). Heuristics:
-
-- Paths referenced in the current task's `prd.md` / `implement.jsonl` / `check.jsonl` → current task
-- Paths in code areas matching the task's stated scope, or that you remember editing this session → current task
-- Paths in unrelated areas you have no recollection of touching this session → other parallel work
-
-Then route:
-
-- **Any remaining path looks like current-task work** — bail out with:
-  > "Working tree has uncommitted code changes from this task: `<list>`. Return to workflow Phase 3.4 to commit them before running `trellis-finish-work`."
-
-  Do NOT run `git commit` here. Do NOT prompt the user to commit. The user goes back to Phase 3.4 and the AI drives the batched commit there.
-- **All remaining paths look unrelated** (other parallel-window work) — report them once and continue to Step 3:
-  > "FYI, dirty files outside this task's scope — leaving them for the other window: `<list>`."
-- **Genuinely unsure** — ask the user once: "Are `<list>` this task's work I forgot to commit, or another window's? (commit / ignore)" — then route per their answer.
-
-## Step 3: Archive task(s)
-
-```bash
+```sh
 trellis task archive <task-name>
 ```
 
-At minimum: the current active task (if any). Plus any extra tasks the user confirmed in Step 1. Each archive produces a `chore(task): archive ...` commit via the script's auto-commit.
+Check each result before continuing.
 
-If there is no active task and the user did not confirm any cleanup archives, skip this step.
+## Record the journal
 
-## Step 4: Record session journal
+Follow the writing rules in step 1.1.
+Summarize the outcome, evidence, and remaining work.
+Use only the work commit hashes from step 3.4.
+Exclude archive commits.
 
-```bash
-trellis session add \
-  --title "Session Title" \
-  --commit "hash1,hash2" \
-  --summary "Brief summary"
+```sh
+trellis session add --title "<title>" --commit "<hash1>,<hash2>" --summary "<summary>"
 ```
 
-Use the work-commit hashes produced in Phase 3.4 (visible in Step 1's `Recent commits` list, or via `git log --oneline`) for `--commit`. Do not include the archive commit hashes from Step 3. This produces a `chore: record journal` commit.
-
-Final git log order: `<work commits from 3.4>` → `chore(task): archive ...` (one or more) → `chore: record journal`.
+When CLI auto-commit is enabled, verify the order of work, archive, and journal commits.
