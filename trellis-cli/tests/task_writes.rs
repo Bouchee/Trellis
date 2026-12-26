@@ -265,7 +265,8 @@ fn malformed_neighbor_does_not_block_new_work_or_hide_a_broken_link() {
         false,
     );
     assert!(out.status.success(), "{out:?}");
-    assert!(String::from_utf8(out.stderr).unwrap().contains(&bad));
+    let warning = String::from_utf8(out.stderr).unwrap();
+    assert!(warning.replace('\\', "/").contains(&bad), "{warning}");
     let parent = String::from_utf8(out.stdout).unwrap();
     let parent = parent.trim();
     let child = run(&mut task(

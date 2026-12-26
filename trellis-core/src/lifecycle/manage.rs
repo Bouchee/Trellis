@@ -44,9 +44,9 @@ pub(super) fn material_key(root: &Path, dir: &str, owner: &Value, key: String) -
     if name == child && dir.starts_with(".trellis/tasks/archive/") {
         return Ok(rewrite(&key, &original, dir).unwrap_or(key));
     }
-    if !owner["children"]
+    if owner["children"]
         .as_array()
-        .is_some_and(|ids| ids.iter().filter(|id| *id == child).count() == 1)
+        .is_none_or(|ids| ids.iter().filter(|id| *id == child).count() != 1)
     {
         return Ok(key);
     }

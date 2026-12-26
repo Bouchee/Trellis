@@ -62,9 +62,9 @@ impl Parent {
             let dir = path.strip_suffix("/prd.md").ok_or("Invalid parent")?;
             let record = object(&checked_material(root, &format!("{dir}/task.json"))?)?;
             if task["parent"] == child
-                || !record["children"]
+                || record["children"]
                     .as_array()
-                    .is_some_and(|ids| ids.iter().filter(|id| *id == child).count() == 1)
+                    .is_none_or(|ids| ids.iter().filter(|id| *id == child).count() != 1)
             {
                 return Err("Inconsistent parent link".into());
             }
