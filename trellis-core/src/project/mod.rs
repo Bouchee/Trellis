@@ -1,5 +1,7 @@
 //! Embedded, versioned project templates. See examples/assets.rs.
 mod detect;
+mod workflow;
+pub use workflow::{WorkflowAction, WorkflowOptions};
 mod versions;
 pub use versions::check_format;
 mod install;

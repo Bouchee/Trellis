@@ -49,4 +49,14 @@ trellis task list
 
 > 用土豆模式比较两种 CSV 导出方案。分别实现一次性导出和流式导出的最小原型。用同一份数据测量耗时和峰值内存，给出建议。先不要改业务代码。
 
+### 单独切换或升级工作流
+
+默认使用 `native`，即内置的 pstack-ste。运行 `trellis workflow --list` 查看项目当前选择和本地修改。
+如需上游流程，先用 `trellis workflow --template upstream --dry-run` 预览，再用 `trellis workflow --template upstream` 切换。
+该模板保留上游的建项询问方式，命令已适配 Rust。它无需 Python 脚本。
+
+用 `trellis workflow --update` 单独更新当前工作流。用 `trellis workflow --rollback` 离线恢复上一次工作流。
+切回默认流程请用 `trellis workflow --template native`。有本地修改时，先用 `--create-new` 生成对照文件。
+详见[工作流管理与外部模板](trellis-cli/README.md#manage-a-workflow-independently)。
+
 [命令行指南](trellis-cli/README.md) · [AGPL-3.0](LICENSE)

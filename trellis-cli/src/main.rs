@@ -81,6 +81,38 @@ enum Action {
         #[arg(value_parser=["create","start","archive","sync"])]
         event: String,
     },
+    /// Inspect, switch, update or restore this project's workflow only.
+    Workflow {
+        /// Show the active workflow and the available templates (offline by default).
+        #[arg(long, conflicts_with_all = ["template", "update", "rollback", "create_new", "force"])]
+        list: bool,
+        /// Select native, upstream, or a registry workflow ID.
+        #[arg(long, conflicts_with_all = ["update", "rollback"])]
+        template: Option<String>,
+        /// Git registry (file://, https:// or gh:owner/repo, optionally #branch or #tag).
+        #[arg(
+            long,
+            visible_alias = "marketplace",
+            alias = "source",
+            conflicts_with = "rollback"
+        )]
+        workflow_source: Option<String>,
+        /// Refresh the selected workflow without updating the workspace.
+        #[arg(long, conflicts_with = "rollback")]
+        update: bool,
+        /// Restore the previous selection and workflow from the local backup.
+        #[arg(long)]
+        rollback: bool,
+        /// Show the planned change without writing any project files.
+        #[arg(long, conflicts_with = "create_new")]
+        dry_run: bool,
+        /// Write only .trellis/workflow.md.new.
+        #[arg(long, conflicts_with = "force")]
+        create_new: bool,
+        /// Replace local workflow edits, keeping a rollback copy.
+        #[arg(short, long)]
+        force: bool,
+    },
     /// Apply conflict-free project updates. Use --dry-run to preview.
     Update {
         /// Skip the persistent backup for ordinary, conflict-free updates.
@@ -535,6 +567,39 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     trellis_core::project::check_format(root)?;
     let developer = trellis_core::developer(root);
     let (context, output, status, owner) = match cli.command {
+        Action::Workflow {
+            list,
+            template,
+            workflow_source,
+            update,
+            rollback,
+            dry_run,
+            create_new,
+            force,
+        } => {
+            use trellis_core::project::{WorkflowAction, WorkflowOptions};
+            let action = if let Some(id) = template.as_deref() {
+                WorkflowAction::Select(id)
+            } else if rollback {
+                WorkflowAction::Rollback
+            } else if update || (!list && (dry_run || create_new)) {
+                WorkflowAction::Update
+            } else {
+                if force {
+                    return Err("--force requires --template, --update or --rollback".into());
+                }
+                WorkflowAction::List
+            };
+            let options = WorkflowOptions {
+                action,
+                source: workflow_source.as_deref(),
+                dry_run,
+                create_new,
+                force,
+            };
+            println!("{}", Bundle::load()?.workflow(root, options)?);
+            return Ok(());
+        }
         Action::RestoreMigration {
             backup,
             sha256,

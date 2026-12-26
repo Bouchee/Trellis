@@ -4,9 +4,19 @@ fn normalized(s: &str) -> String {
     s.to_ascii_lowercase().replace(['-', '_', ' '], "")
 }
 
+pub(super) fn has_steps(text: &str) -> bool {
+    text.lines().any(|line| {
+        line.strip_prefix("#### ")
+            .and_then(|title| title.split_whitespace().next())
+            .and_then(|step| step.split_once('.'))
+            .is_some_and(|(a, b)| a.parse::<u8>().is_ok() && b.parse::<u8>().is_ok())
+    })
+}
+
 impl Store<'_> {
     pub fn phase(&self, step: Option<&str>, platform: Option<&str>) -> Result<String> {
-        let workflow = fs::read_to_string(self.root.join(".trellis/workflow.md"))?;
+        let workflow =
+            fs::read_to_string(manage::checked_material(self.root, ".trellis/workflow.md")?)?;
         let mut started = false;
         let mut lines = vec![];
         let mut end_tag = None;
@@ -91,7 +101,7 @@ impl Store<'_> {
             lines.push(line);
         }
         if !started {
-            return Err("Workflow section not found".into());
+            return Err("Workflow section not found. Read .trellis/workflow.md directly and follow project approvals.".into());
         }
         let rendered = lines.join("\n").trim_end().to_owned();
         Ok(match platform {

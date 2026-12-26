@@ -2,6 +2,16 @@
 
 When the user wants to change Trellis phases, next-action hints, whether to create tasks, whether to use sub-agents, or when to check/wrap up, edit `.trellis/workflow.md` first.
 
+## Select or update a workflow
+
+Run `trellis workflow --list` at the project root.
+Use `trellis workflow --template upstream --dry-run` to preview a switch.
+Use `--create-new` to write only `.trellis/workflow.md.new`.
+Use `trellis workflow --update` to refresh the active template.
+Use `trellis workflow --rollback` to restore the previous selection.
+Never use `init --force` for a workflow change.
+Read the active file again after switching. Follow project approvals even without numbered steps.
+
 ## Read These Files First
 
 1. `.trellis/workflow.md`

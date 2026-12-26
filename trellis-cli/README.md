@@ -23,6 +23,69 @@ Run `trellis update` in a native workspace or `trellis update --migrate` in a le
 Both commands apply changes immediately, including in scripts. Add `--dry-run` for a read-only preview.
 Unresolved conflicts stop the transaction before any update is applied.
 
+## Manage a workflow independently
+
+Run `trellis workflow --list` in an initialized project. It works offline and shows the
+selection, source, revision and SHA-256 of the active text with LF line endings.
+The label in `.workflow-version` identifies the template family. Two CLI builds can
+ship different Rust adaptations of the same source revision.
+
+| Selection | Behavior |
+| --- | --- |
+| `native` | Existing default. Bundled pstack-ste with STE writing and planning guidance. |
+| `upstream` | Bundled [Rust adaptation](../trellis-core/assets/upstream-rust.md) of [Trellis v0.6.17](https://github.com/mindfold-ai/Trellis/blob/v0.6.17/packages/cli/src/templates/trellis/workflow.md). Can ask about a task even for a small request. |
+| Registry ID | A project-selected Markdown workflow. Review it for Rust CLI compatibility and project approvals before activation. |
+
+For a new workspace, use `trellis init codex --workflow upstream`. Omit `--workflow` to keep the default.
+For existing projects, preview the change and choose when to switch.
+
+```sh
+trellis workflow --template upstream --dry-run
+trellis workflow --template upstream --create-new
+# Compare .trellis/workflow.md.new with .trellis/workflow.md, then activate.
+trellis workflow --template upstream
+trellis workflow --update --dry-run
+trellis workflow --update
+trellis workflow --rollback
+trellis workflow --template native
+```
+
+A dry run writes nothing. A preview writes only `.trellis/workflow.md.new` and
+refuses to replace a different preview. Selection resolves the template again.
+Use a reviewed, fixed tag when publishing a workflow. If the active file contains
+local edits, review the differences first. Pass `--force` only to replace those edits.
+A successful replacement keeps one local undo copy in `.trellis/.backup-workflow.json`.
+Rollback works offline and preserves unrelated changes to settings. Keep the backup private.
+Use `--update` to restore a missing workflow from a known source.
+
+### Registry workflows
+
+A Git registry needs an `index.json` and the listed Markdown file.
+
+```json
+{"templates":[{"type":"workflow","id":"team","name":"Team","path":"team.md"}]}
+```
+
+```sh
+trellis workflow --list --workflow-source "file:///absolute/path/to/registry#v1"
+trellis workflow --template team --workflow-source "file:///absolute/path/to/registry#v1"
+trellis workflow --update --workflow-source "file:///absolute/path/to/registry#v2"
+```
+
+Use a trusted local Git path, HTTPS URL or `gh:owner/repo`. An optional `#branch`
+or `#tag` selects a Git ref. `--marketplace` is an alias for `--workflow-source`.
+Do not include credentials. The project records the source and resolved Git commit in
+`.trellis/.template-hashes.json`. A local path must be accessible on the machine running
+the refresh. For older custom workflows with no recorded source, supply it explicitly.
+An ordinary `trellis update` retains a non-default workflow. Use `trellis workflow --update`
+to refresh it. Only the workflow, its selector and its tracking and recovery data change.
+This operation leaves the CLI, workspace version, tasks, hooks and skills alone.
+
+After changing workflows, read the selected file again or start a new session.
+Custom workflows without numbered steps use the local document directly.
+The CLI still enforces task depth and relationship checks. Parent review reminders
+do not grant approval to write.
+
 ## Client coverage
 
 These are support targets as of 2026-12-15. Trellis does not block older clients. A version check alone does not verify hook delivery.

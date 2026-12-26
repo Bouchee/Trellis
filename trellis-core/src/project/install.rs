@@ -207,11 +207,15 @@ pub(super) fn apply(
     existing: Existing,
     user: Option<&str>,
     replace_spec: bool,
+    workflow: Option<Value>,
 ) -> Result<usize> {
     let mut receipt = receipt(root)?;
     // Record selection separately because the user may already own hooks.json.
     if files.contains_key(".agents/hooks.json") {
         receipt["antigravity"] = json!(true);
+    }
+    if let Some(origin) = workflow {
+        receipt["workflow"] = origin;
     }
     let tracked = &mut receipt["hashes"];
     if replace_spec {

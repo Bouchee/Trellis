@@ -5,6 +5,15 @@ mod transaction;
 use std::collections::BTreeSet;
 pub use transaction::restore_migration;
 
+pub(super) fn lock(root: &Path) -> Result<tempfile::NamedTempFile> {
+    let path = checked(root, ".trellis/.update.lock")?;
+    Ok(tempfile::Builder::new()
+        .prefix(".update.lock")
+        .rand_bytes(0)
+        .tempfile_in(checked(root, ".trellis")?)
+        .map_err(|e| format!("Cannot acquire {}: {e}", path.display()))?)
+}
+
 pub struct Preview {
     pub no_backup: bool,
     pub force: bool,
@@ -36,7 +45,7 @@ fn version(s: &str) -> (Vec<u64>, bool, Vec<Part>) {
     (nums, pre.is_empty(), parts)
 }
 
-fn read(root: &Path, path: &str) -> Result<Option<String>> {
+pub(super) fn read(root: &Path, path: &str) -> Result<Option<String>> {
     let file = checked(root, path)?;
     if !file.try_exists()? {
         return Ok(None);
@@ -426,6 +435,13 @@ impl Bundle {
         let mut files = self.configured(root, &assets, &hashes, receipt["antigravity"] == true)?;
         let config = read(root, ".trellis/config.yaml")?.unwrap_or_default();
         let yaml: Value = serde_yaml_ng::from_str(&config)?;
+        if !legacy {
+            workflow::validate_selection(
+                &yaml,
+                &receipt,
+                read(root, WORKFLOW_VERSION)?.as_deref(),
+            )?;
+        }
         let registry = !legacy && sources::refresh(&mut files, &yaml)?;
         if registry && receipt["__version"] == 2 {
             if let Some(entries) = receipt["hashes"].as_object() {

@@ -47,4 +47,12 @@ To try [Poteto Mode](trellis-core/assets/source/trellis-poteto-mode/SKILL.md), t
 
 > Use Poteto Mode to compare two CSV export prototypes. Load all rows into memory in one prototype and stream them in the other. Measure elapsed time and peak memory on the same dataset. Recommend an approach and leave the application code unchanged.
 
+### Switch or update a workflow
+
+Keep the bundled `native` default or preview the upstream Rust adaptation with
+`trellis workflow --template upstream --dry-run`. To switch, remove `--dry-run`.
+Use `trellis workflow --update` to refresh only the selected workflow.
+Use `trellis workflow --rollback` to restore the previous workflow offline.
+See [workflow management and registries](trellis-cli/README.md#manage-a-workflow-independently).
+
 [CLI guide](trellis-cli/README.md) · [AGPL-3.0](LICENSE)

@@ -228,6 +228,9 @@ impl Plan {
             .as_deref()
             .and_then(|s| serde_json::from_str::<Value>(s).ok());
         let mut receipt = json!({"__version":2,"hashes":hashes});
+        if let Some(origin) = prior.as_ref().and_then(|v| v.get("workflow")) {
+            receipt["workflow"] = origin.clone();
+        }
         if prior.as_ref().is_some_and(|v| v["antigravity"] == true) {
             receipt["antigravity"] = json!(true);
         }
@@ -244,12 +247,7 @@ impl Plan {
             expected.insert(key.into(), old.map(|s| format!("file:{}", digest(&s))));
         }
         let workflow = checked(root, ".trellis")?;
-        let lock_path = checked(root, ".trellis/.update.lock")?;
-        let _lock = tempfile::Builder::new()
-            .prefix(".update.lock")
-            .rand_bytes(0)
-            .tempfile_in(&workflow)
-            .map_err(|e| format!("Cannot acquire {}: {e}", lock_path.display()))?;
+        let _lock = lock(root)?;
         verify(root, &expected)?;
         if no_backup {
             if !self.moves.is_empty() || !self.cleanup_dirs.is_empty() {

@@ -9,7 +9,9 @@ Replace `<platform>` with the platform from the session hook.
 Without a hook, identify the current client with `trellis context --help`.
 Run `trellis context --mode default` if the hook did not supply current state.
 Copy any full `Trellis update available:` line verbatim into the session summary.
-Load the Phase Index with `trellis context --mode phase --platform <platform>`.
+Follow the active workflow's triage, steps and approvals. Use the numbered guidance below only where it applies.
+Without a Phase Index, read `.trellis/workflow.md` directly.
+Otherwise load the Phase Index with `trellis context --mode phase --platform <platform>`.
 
 ## Request Triage
 
@@ -20,12 +22,12 @@ For `planning`, inspect artifacts directly.
 Do not run `trellis task start` to resume a task.
 
 Without a matching task, honor explicit requests to create or skip a task.
-Handle questions, analysis, and clear low-risk single changes directly.
+Use the workflow’s rules for questions, analysis and small changes.
 For complex work, ask once before task creation and planning.
 
 For a child, read the current parent PRD and relevant evidence. Stop affected writes if the source is unavailable or conflicts.
 If a child registration was interrupted, check the parent plan by path. Restore only the missing entry.
-Before adding a child, follow step 1.0.
+Before adding a child, check the parent’s PRD, plan and evidence. Resolve conflicts before writing.
 
 ## Select the step
 
@@ -40,7 +42,7 @@ Before adding a child, follow step 1.0.
 - Passed checks: Review specifications in 3.3 before commits in 3.4.
 - Completed: Follow the archive procedure.
 
-Run `trellis context --mode phase --step <X.X> --platform <platform>` before each step.
+For numbered steps, run `trellis context --mode phase --step <X.X> --platform <platform>` before each step.
 Follow required steps in order.
 Reuse completed once-only steps when their required outputs exist.
 Return to earlier steps when new evidence requires it.

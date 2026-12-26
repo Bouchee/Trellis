@@ -87,11 +87,16 @@ impl Store<'_> {
             }
         }
         if body.is_empty() {
-            body = if inline {
-                format!("Run inline. Check trellis task current --source. Load the next step with trellis context --mode phase --step <step> --platform {platform}. Require plan approval before implementation.")
-            } else {
-                "Read .trellis/workflow.md and run trellis task current --source.".into()
-            };
+            body = "Read .trellis/workflow.md and run trellis task current --source.".into();
+            if inline {
+                body.push_str(" Run inline. Require plan approval before implementation.");
+            }
+        }
+        if matches!(status, "planning" | "no_task" | "in_progress") {
+            // Locally edited workflows can retain a previous release's numbered steps.
+            let revision = format!("{:x}", Sha256::digest(text.as_bytes()));
+            body.insert_str(0,&format!("Workflow: .trellis/workflow.md ({}). Follow project approvals.\n\
+                Before creating or linking a child, review the parent's current PRD, plan and evidence. Resolve conflicts before writing.\n", &revision[..12]));
         }
         if let Some(message) = diagnostic {
             if !body.ends_with('\n') {
@@ -171,18 +176,25 @@ impl Store<'_> {
                 body.push_str(" (more in .trellis/spec/)");
             }
         }
-        body.push_str(&format!(
-            "\nOn resume, read current task documents and the latest journal entry as needed.\n\
-             Before each step run trellis context --mode phase --step <step> --platform {platform}.\n\
-             Start implementation only when the task is in_progress.\n"
-        ));
+        let workflow = manage::checked_material(self.root, ".trellis/workflow.md")
+            .and_then(|path| bounded(&path, 2_000_000))
+            .unwrap_or_default();
+        body.push_str(
+            "\nOn resume, read current task documents and the latest journal entry as needed.\n",
+        );
+        if phase::has_steps(&workflow) {
+            body.push_str(&format!("Before each step run trellis context --mode phase --step <step> --platform {platform}.\n"));
+        } else {
+            body.push_str("Read .trellis/workflow.md directly. Follow local steps and approvals. Do not assume numbered steps.\n");
+        }
+        body.push_str("Start implementation only when the task is in_progress.\n");
         match platform {
             "antigravity" => body.push_str("Use /trellis-start or /trellis-continue. Run steps inline in this conversation.\n"),
             _ if self.dispatch(platform).0 == DispatchMode::Inline => body.push_str("Run steps inline in this conversation.\n"),
             "codex" => body.push_str("Use .agents/skills/ for shared skills. Check .codex/agents/ for optional subagents when the current phase permits delegation.\n"),
             _ => {}
         }
-        if let Ok(workflow) = fs::read_to_string(self.root.join(".trellis/workflow.md")) {
+        if !workflow.is_empty() {
             for heading in workflow
                 .lines()
                 .filter_map(|line| line.strip_prefix("#### "))

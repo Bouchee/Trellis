@@ -917,7 +917,7 @@ function sessionContext(root: string, key: string | null) {
 // Only the persisted runtime message carries the changing session overview.
 const STARTUP_CONTEXT = [
   FIRST_REPLY_NOTICE,
-  `<trellis-workflow>\nSee .trellis/workflow.md. Load each step with trellis context --mode phase --step <X.Y> --platform pi.\n</trellis-workflow>`,
+  `<trellis-workflow>\nFollow .trellis/workflow.md and its approvals. For numbered steps only, run trellis context --mode phase --step <X.Y> --platform pi.\n</trellis-workflow>`,
 ].join("\n\n");
 
 function buildContext(root: string, agent: string, dir: string | null | undefined, key: string | null, explicit?: string): string {
