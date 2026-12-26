@@ -250,3 +250,90 @@ fn stale_references_cannot_adopt_a_new_task_with_the_missing_name() {
     reject(&root, &["create", "missing", "-d", "unrelated"]);
     reject(&root, &["rename", &other, "missing"]);
 }
+
+#[test]
+fn malformed_neighbor_does_not_block_new_work_or_hide_a_broken_link() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("project");
+    fs::create_dir_all(root.join(".trellis/tasks")).unwrap();
+    let bad = create(&root, "bad");
+    let file = root.join(&bad).join("task.json");
+    fs::write(&file, "{").unwrap();
+    let out = common::output(
+        &mut task(&root, &["create", "other", "-d", "test"]),
+        10,
+        false,
+    );
+    assert!(out.status.success(), "{out:?}");
+    assert!(String::from_utf8(out.stderr).unwrap().contains(&bad));
+    let parent = String::from_utf8(out.stdout).unwrap();
+    let parent = parent.trim();
+    let child = run(&mut task(
+        &root,
+        &["create", "leaf", "-d", "test", "--parent", parent],
+    ));
+    assert_eq!(
+        record(&root, &child)["parent"],
+        parent.rsplit('/').next().unwrap()
+    );
+    assert_eq!(fs::read_to_string(&file).unwrap(), "{");
+    let clean = create(&root, "clean");
+    reject(&root, &["create", "clean", "-d", "overwrite", "--force"]);
+    reject(&root, &["archive", &clean, "--no-commit"]);
+    fs::write(
+        &file,
+        json!({"children":[clean.rsplit('/').next().unwrap()]}).to_string(),
+    )
+    .unwrap();
+    reject(&root, &["create", "clean", "-d", "overwrite", "--force"]);
+    fs::write(
+        &file,
+        json!({"children":clean.rsplit('/').next().unwrap()}).to_string(),
+    )
+    .unwrap();
+    reject(&root, &["create", "clean", "-d", "overwrite", "--force"]);
+    fs::write(root.join(&child).join("task.json"), "{").unwrap();
+    reject(
+        &root,
+        &["create", "another", "-d", "test", "--parent", parent],
+    );
+}
+
+#[test]
+fn force_rejects_incomplete_task_metadata() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("project");
+    fs::create_dir_all(root.join(".trellis/tasks")).unwrap();
+    let name = create(&root, "existing");
+    let file = root.join(&name).join("task.json");
+    let good = record(&root, &name);
+    let args = ["create", "existing", "-d", "overwrite", "--force"];
+    fs::write(
+        &file,
+        r#"{"id":"existing","children":[],"meta":{"keep":"data"}}"#,
+    )
+    .unwrap();
+    reject(&root, &args);
+    for (key, invalid) in [
+        ("id", json!("wrong")),
+        ("name", json!("")),
+        ("status", json!("unknown")),
+        ("title", json!(false)),
+        ("description", json!(null)),
+        ("priority", json!(8)),
+        ("createdAt", json!("not-a-date")),
+        ("meta", json!([])),
+        ("parent", json!(false)),
+        ("assignee", json!({})),
+        ("subtasks", json!(false)),
+        ("branch", json!([])),
+    ] {
+        let mut data = good.clone();
+        data[key] = invalid;
+        fs::write(&file, data.to_string()).unwrap();
+        reject(&root, &args);
+    }
+    fs::write(&file, good.to_string()).unwrap();
+    run(&mut task(&root, &args));
+    assert_eq!(record(&root, &name)["description"], "overwrite");
+}

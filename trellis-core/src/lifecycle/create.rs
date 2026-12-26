@@ -46,6 +46,46 @@ pub(super) fn slug(title: &str, explicit: Option<String>, prefix: &str) -> Resul
     Ok(s)
 }
 
+// A forced replacement discards the old record. Require a recognizable standalone task.
+fn replaceable(old: &Value, slug: &str) -> bool {
+    old["id"] == slug
+        && old["name"] == slug
+        && old.get("parent").is_some_and(Value::is_null)
+        && old["children"].as_array().is_some_and(Vec::is_empty)
+        && ["title", "description", "creator", "assignee"]
+            .iter()
+            .all(|&key| {
+                old[key]
+                    .as_str()
+                    .is_some_and(|s| !strip_blank(s).is_empty())
+            })
+        && matches!(
+            old["status"].as_str(),
+            Some("planning" | "in_progress" | "review" | "completed" | "done" | "dropped")
+        )
+        && matches!(old["priority"].as_str(), Some("P0" | "P1" | "P2" | "P3"))
+        && old["createdAt"]
+            .as_str()
+            .is_some_and(|s| s.parse::<chrono::NaiveDate>().is_ok())
+        && old["meta"].is_object()
+        && old["subtasks"].is_array()
+        && old["relatedFiles"].is_array()
+        && [
+            "branch",
+            "base_branch",
+            "dev_type",
+            "scope",
+            "package",
+            "worktree_path",
+            "commit",
+            "pr_url",
+            "completedAt",
+            "notes",
+        ]
+        .iter()
+        .all(|&key| old[key].is_null() || old[key].is_string())
+}
+
 impl Store<'_> {
     fn manifests(&self) -> bool {
         [
@@ -126,7 +166,7 @@ impl Store<'_> {
         }
         if let Some(p) = &parent {
             let parent_record = object(&self.record(p))?;
-            self.check_relations(p, &parent_record)?;
+            self.scan_relations(p, &parent_record, true)?;
             if !parent_record["parent"].is_null() {
                 return Err("Only root tasks can have children".into());
             }
@@ -163,10 +203,7 @@ impl Store<'_> {
         if !fresh {
             let old = object(&self.record(&name))?;
             self.check_relations(&name, &old)?;
-            if old["id"].as_str().is_none()
-                || !old["parent"].is_null()
-                || !old["children"].as_array().is_some_and(Vec::is_empty)
-            {
+            if !replaceable(&old, &slug) {
                 return Err("Cannot force overwrite a linked or invalid task".into());
             }
         }

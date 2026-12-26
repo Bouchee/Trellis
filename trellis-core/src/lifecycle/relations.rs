@@ -69,12 +69,21 @@ impl Store<'_> {
                 }
             }
         }
-        self.check_relations(name, &Value::Null)?;
+        self.scan_relations(name, &Value::Null, true)?;
         Ok(())
     }
 
     // Check both directions: a missing children entry must not authorize a destructive write.
     pub(super) fn check_relations(&self, name: &str, data: &Value) -> Result<Vec<String>> {
+        self.scan_relations(name, data, false)
+    }
+
+    pub(super) fn scan_relations(
+        &self,
+        name: &str,
+        data: &Value,
+        adding: bool,
+    ) -> Result<Vec<String>> {
         let inconsistent = |other: &str| {
             format!("Inconsistent parent/children in {TASKS}/{name}/task.json and {TASKS}/{other}/task.json. Back up both records and reconcile them manually.")
         };
@@ -113,8 +122,28 @@ impl Store<'_> {
                 .file_name()
                 .into_string()
                 .map_err(|_| "Invalid task name")?;
-            let record = object(&file).map_err(|e| format!("{}: {e}", file.display()))?;
             let expected = remaining.remove(other.as_str());
+            let record = match object(&file) {
+                Ok(record) => record,
+                // Only new work can proceed without proving the absence of reverse links.
+                Err(e) if adding && !expected && parent != Some(&other) => {
+                    eprintln!("[WARN] Skipping unreadable task {}: {e}", file.display());
+                    continue;
+                }
+                Err(e) => return Err(format!("{}: {e}", file.display()).into()),
+            };
+            let invalid_links = !matches!(record["parent"], Value::String(_) | Value::Null)
+                || match &record["children"] {
+                    Value::Null => false,
+                    Value::Array(ids) => ids.iter().any(|id| !id.is_string()),
+                    _ => true,
+                };
+            if invalid_links {
+                if !adding || expected || parent == Some(&other) || record["children"] == name {
+                    return Err(inconsistent(&other).into());
+                }
+                eprintln!("[WARN] Invalid task links in {}", file.display());
+            }
             let count = record["children"]
                 .as_array()
                 .map_or(0, |v| v.iter().filter(|c| *c == name).count());
@@ -134,7 +163,7 @@ impl Store<'_> {
             return Err(inconsistent(p).into());
         }
         for c in remaining {
-            if !context::archived_child(self.root, name, c) {
+            if !matches!(context::archived_child(self.root, name, c), Ok(Some(_))) {
                 return Err(inconsistent(c).into());
             }
         }

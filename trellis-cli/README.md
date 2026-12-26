@@ -68,10 +68,23 @@ trellis task create "Delivery" -d "Define acceptance" --slug delivery
 trellis task create "Verify export" -d "Check the output" --parent delivery
 ```
 
+Use the exact directory path printed by the CLI for automation and delegation.
+Paths and dated directory names must match exactly, even after a rename or archive.
+A bare slug must match the entire slug of one active task. Partial suffixes no longer select tasks.
+
 Record each child once in the parent plan. Keep independent tasks separate.
+A parent can keep its original manifest references to a child's evidence after archiving the child.
+Run `trellis task list-context <parent>` to see the resolved archive paths.
+Trellis checks both ends of the link and requires a unique completed archive. It does not rewrite your Markdown.
+
 Archive children before their parent. Older, deeper trees can still be closed from the leaves upward.
 An archived child still refers to its parent. Do not rename that parent or attach it under another task.
 `task create --force` refuses linked or invalid records. Back up both records before reconciling a broken link.
+
+New work can proceed with a warning when an unrelated record is unreadable.
+Existing links still require verification. Repair damaged records before overwriting, renaming or archiving when reverse references cannot be checked.
+For shared workspaces, link only the `.trellis` or `.trellis/tasks` directory.
+Keep individual task directories, records, archive directories and material files unlinked.
 
 Task writers sharing the same physical task directory and device state home use a local lock.
 Retry after `TASK_LOCK_BUSY`. The lock does not coordinate other machines, manual edits or older clients.

@@ -1,5 +1,5 @@
+use super::manage::checked_material;
 use super::*;
-use crate::project::checked;
 use sha2::{Digest, Sha256};
 use std::io::Read;
 
@@ -60,7 +60,7 @@ impl Parent {
         let path = parent_path(task)?;
         let revision = || -> Result<String> {
             let dir = path.strip_suffix("/prd.md").ok_or("Invalid parent")?;
-            let record = object(&checked(root, &format!("{dir}/task.json"))?)?;
+            let record = object(&checked_material(root, &format!("{dir}/task.json"))?)?;
             if task["parent"] == child
                 || !record["children"]
                     .as_array()
@@ -68,7 +68,7 @@ impl Parent {
             {
                 return Err("Inconsistent parent link".into());
             }
-            let file = checked(root, &path)?;
+            let file = checked_material(root, &path)?;
             if !file.is_file() {
                 return Err("Missing parent PRD".into());
             }
@@ -160,14 +160,14 @@ impl Store<'_> {
                         .strip_prefix(&prefix)?
                         .to_str()
                         .ok_or("Invalid task path")?;
-                    checked(self.root, suffix)?;
+                    checked_material(self.root, suffix)?;
                     break;
                 }
             }
         }
         let name = self.resolve(input)?;
         let dir = format!("{TASKS}/{name}");
-        checked(self.root, &format!("{dir}/task.json"))?;
+        checked_material(self.root, &format!("{dir}/task.json"))?;
         let task = object(&self.record(&name))?;
         let limits = &self.config["context_injection"];
         let cap = |key: &str, default: usize| match limits[key].as_u64() {
@@ -183,7 +183,7 @@ impl Store<'_> {
         let mut omitted = Vec::new();
         if role != "research" {
             let key = format!("{dir}/{role}.jsonl");
-            let path = checked(self.root, &key)?;
+            let path = checked_material(self.root, &key)?;
             if path.is_file() && path.metadata()?.len() > 0 {
                 let (text, cut) = match material(&path, 1_048_576) {
                     Ok(data) => data,
@@ -199,7 +199,8 @@ impl Store<'_> {
                         continue;
                     }
                     let path = manage::entry_path(&row)?.ok_or("Missing context file path")?;
-                    let source = checked(self.root, &path)?;
+                    let path = manage::material_key(self.root, &dir, &task, path)?;
+                    let source = checked_material(self.root, &path)?;
                     if source.is_dir() {
                         continue;
                     }
@@ -207,7 +208,7 @@ impl Store<'_> {
                     let mut key = path;
                     for doc in &documents {
                         if key != *doc && key.eq_ignore_ascii_case(doc) && source.is_file() {
-                            let canonical = checked(self.root, doc)?;
+                            let canonical = checked_material(self.root, doc)?;
                             if canonical.is_file()
                                 && canonical.canonicalize()? == source.canonicalize()?
                             {
@@ -224,7 +225,7 @@ impl Store<'_> {
             }
         }
         for (rank, key) in documents.iter().enumerate() {
-            if rank == 0 || checked(self.root, key)?.try_exists()? {
+            if rank == 0 || checked_material(self.root, key)?.try_exists()? {
                 sources.push((key.clone(), artifact));
             }
         }
@@ -243,7 +244,7 @@ impl Store<'_> {
                 .as_ref()
                 .map_or(0, |p| "Parent: \n".len() + p.path.len());
         for (index, (key, limit)) in sources.iter_mut().enumerate() {
-            let path = checked(self.root, key)?;
+            let path = checked_material(self.root, key)?;
             let size = path.metadata().map(|m| m.len() as usize).unwrap_or(0);
             let rank = match documents.iter().position(|doc| doc == key) {
                 Some(rank) => {

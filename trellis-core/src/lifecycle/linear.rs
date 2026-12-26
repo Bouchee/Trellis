@@ -24,7 +24,7 @@ impl Store<'_> {
         if !rel.starts_with(".trellis/tasks/") || !rel.ends_with("/task.json") {
             return Err("Expected a task record".into());
         }
-        let path = checked(self.root, &rel)?;
+        let path = manage::checked_material(self.root, &rel)?;
         let task = object(&path)?;
         let issue = task["meta"]["linear_issue"].as_str();
         if event == "create" {
@@ -59,7 +59,10 @@ impl Store<'_> {
             }
             let parent = if let Some(name) = task["parent"].as_str() {
                 component(name)?;
-                object(&checked(self.root, &format!("{TASKS}/{name}/task.json"))?)?
+                object(&manage::checked_material(
+                    self.root,
+                    &format!("{TASKS}/{name}/task.json"),
+                )?)?
             } else {
                 Value::Null
             };
@@ -72,7 +75,7 @@ impl Store<'_> {
                 .ok_or("Missing issue identifier")?;
             let merge = || -> Result<()> {
                 let _lock = self.task_lock()?;
-                let path = checked(self.root, &rel)?;
+                let path = manage::checked_material(self.root, &rel)?;
                 let mut latest = object(&path)?;
                 if task["id"].as_str().is_none()
                     || ["id", "name", "createdAt", "title", "parent"]
@@ -108,7 +111,7 @@ impl Store<'_> {
                 invoke(&["update", id, "-s", status])?;
             }
             if event == "start" || event == "sync" {
-                let prd = checked(
+                let prd = manage::checked_material(
                     self.root,
                     &format!("{}/prd.md", rel.trim_end_matches("/task.json")),
                 )?;

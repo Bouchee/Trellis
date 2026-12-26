@@ -142,6 +142,19 @@ fn normalize_rel_input(input: &str) -> String {
     s
 }
 
+// Both current and historical directory names can be resolved by their full slug.
+fn dated_slug(name: &str) -> Option<&str> {
+    let (first, rest) = name.split_once('-')?;
+    let digits = |s: &str, len| s.len() == len && s.bytes().all(|b| b.is_ascii_digit());
+    let (month, rest) = if digits(first, 4) {
+        rest.split_once('-')?
+    } else {
+        (first, rest)
+    };
+    let (day, slug) = rest.split_once('-')?;
+    (digits(month, 2) && digits(day, 2) && !slug.is_empty()).then_some(slug)
+}
+
 fn config_bool(value: &Value, default: bool) -> bool {
     if value.is_null() {
         return default;
@@ -294,6 +307,13 @@ impl<'a> Store<'a> {
             } else {
                 norm_path
             };
+            if candidate.is_symlink()
+                || candidate
+                    .components()
+                    .any(|p| p == std::path::Component::ParentDir)
+            {
+                return Err("Invalid absolute task path".into());
+            }
             let rel = candidate
                 .strip_prefix(&base)
                 .ok()
@@ -323,6 +343,8 @@ impl<'a> Store<'a> {
                 .to_owned()
         };
         component(&name)?;
+        // An explicit, stale path must never select a different task by suffix.
+        let allow_slug = input.trim() == name && dated_slug(&name).is_none();
         let mut found = vec![];
         for entry in fs::read_dir(&base)? {
             let entry = entry?;
@@ -338,7 +360,7 @@ impl<'a> Store<'a> {
             if s == name {
                 return Ok(s);
             }
-            if s.ends_with(&format!("-{name}")) {
+            if allow_slug && dated_slug(&s) == Some(name.as_str()) {
                 found.push(s);
             }
         }

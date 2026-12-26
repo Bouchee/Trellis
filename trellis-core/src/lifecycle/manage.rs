@@ -2,6 +2,17 @@
 use super::*;
 use crate::project::checked;
 
+// Store::open permits shared .trellis and tasks roots. Still check every descendant.
+pub(super) fn checked_material(root: &Path, key: &str) -> Result<PathBuf> {
+    if let Some(path) = key.strip_prefix(".trellis/tasks/") {
+        return checked(&root.join(TASKS), path);
+    }
+    if key == ".trellis/workflow.md" || key.starts_with(".trellis/spec/") {
+        return checked(&root.join(".trellis"), &key[".trellis/".len()..]);
+    }
+    checked(root, key)
+}
+
 pub(super) fn entry_path(row: &Value) -> Result<Option<String>> {
     let mut result = None;
     for k in ["file", "path"] {
@@ -19,7 +30,43 @@ pub(super) fn entry_path(row: &Value) -> Result<Option<String>> {
     Ok(result)
 }
 
-fn rows(file: &Path) -> Result<Vec<Value>> {
+// Resolve a manifest reference, never a task command. Keep historical files untouched.
+pub(super) fn material_key(root: &Path, dir: &str, owner: &Value, key: String) -> Result<String> {
+    let Some(tail) = key.strip_prefix(".trellis/tasks/") else {
+        return Ok(key);
+    };
+    let child = tail.split('/').next().unwrap_or_default();
+    if child == "archive" {
+        return Ok(key);
+    }
+    let name = dir.rsplit('/').next().unwrap_or_default();
+    let original = format!("{TASKS}/{child}");
+    if name == child && dir.starts_with(".trellis/tasks/archive/") {
+        return Ok(rewrite(&key, &original, dir).unwrap_or(key));
+    }
+    if !owner["children"]
+        .as_array()
+        .is_some_and(|ids| ids.iter().filter(|id| *id == child).count() == 1)
+    {
+        return Ok(key);
+    }
+    let archived = context::archived_child(root, name, child)?;
+    if checked_material(root, &original)?.try_exists()? {
+        let record = checked_material(root, &format!("{original}/task.json"))?;
+        if archived.is_some() || object(&record)?["parent"] != name {
+            return Err(format!("Conflicting child evidence source: {original}").into());
+        }
+        return Ok(key);
+    }
+    if let Some(dest) = archived {
+        let resolved = rewrite(&key, &original, &dest).ok_or("Invalid archived material path")?;
+        checked_material(root, &resolved)?;
+        return Ok(resolved);
+    }
+    Ok(key)
+}
+
+fn rows(file: &Path, root: &Path, dir: &str, owner: &Value) -> Result<Vec<Value>> {
     if !file.try_exists()? {
         return Ok(vec![]);
     }
@@ -36,7 +83,8 @@ fn rows(file: &Path) -> Result<Vec<Value>> {
             );
         }
         let mut row = row;
-        row["file"] = json!(entry_path(&row)?.ok_or("Missing context file path")?);
+        let key = entry_path(&row)?.ok_or("Missing context file path")?;
+        row["file"] = Value::String(material_key(root, dir, owner, key)?);
         out.push(row);
     }
     Ok(out)
@@ -53,14 +101,14 @@ impl Store<'_> {
         let norm = normalize_rel_input(input);
         if let Some(tail) = norm.strip_prefix(".trellis/tasks/archive/") {
             if tail.split('/').count() != 2
-                || !checked(self.root, &format!("{norm}/task.json"))?.is_file()
+                || !checked_material(self.root, &format!("{norm}/task.json"))?.is_file()
             {
                 return Err("Invalid archive directory".into());
             }
             return Ok(norm);
         }
         let key = format!("{TASKS}/{}", self.resolve(input)?);
-        checked(self.root, &format!("{key}/task.json"))?;
+        checked_material(self.root, &format!("{key}/task.json"))?;
         Ok(key)
     }
 
@@ -75,16 +123,20 @@ impl Store<'_> {
         let dir = self.task_dir(input)?;
         let file = file.strip_suffix(".jsonl").unwrap_or(file);
         component(file)?;
-        let manifest = checked(self.root, &format!("{dir}/{file}.jsonl"))?;
-        let mut key = normalize_rel_input(path);
-        let target = checked(self.root, &key)?;
+        let manifest = checked_material(self.root, &format!("{dir}/{file}.jsonl"))?;
+        let owner = object(&checked_material(self.root, &format!("{dir}/task.json"))?)?;
+        let mut key = material_key(self.root, &dir, &owner, normalize_rel_input(path))?;
+        let target = checked_material(self.root, &key)?;
         let mut row = json!({"reason":reason.unwrap_or("Added manually")});
         if target.is_dir() {
             row["type"] = json!("directory");
         } else if !target.is_file() {
             return Err(format!("Context path not found: {key}").into());
         }
-        if rows(&manifest)?.iter().any(|r| r["file"] == key) {
+        if rows(&manifest, self.root, &dir, &owner)?
+            .iter()
+            .any(|r| r["file"] == key)
+        {
             return Ok(());
         }
         if row["type"] == "directory" {
@@ -107,27 +159,21 @@ impl Store<'_> {
 
     pub fn context_entries(&self, input: &str, validate: bool) -> Result<String> {
         let dir = self.task_dir(input)?;
+        let owner = object(&checked_material(self.root, &format!("{dir}/task.json"))?)?;
         let mut output = vec![];
         for name in ["implement.jsonl", "check.jsonl"] {
-            let file = checked(self.root, &format!("{dir}/{name}"))?;
+            let file = checked_material(self.root, &format!("{dir}/{name}"))?;
             if !file.try_exists()? {
                 continue;
             }
             let mut count = 0;
-            for row in rows(&file)? {
+            for row in rows(&file, self.root, &dir, &owner)? {
                 if row.get("file").is_none() {
                     continue;
                 }
                 let key = row["file"].as_str().ok_or("Expected a context file path")?;
                 if validate {
-                    let mut normalized = normalize_rel_input(key);
-                    if dir.starts_with(".trellis/tasks/archive/") {
-                        let old = format!("{TASKS}/{}", dir.rsplit('/').next().unwrap_or_default());
-                        if let Some(new) = rewrite(&normalized, &old, &dir) {
-                            normalized = new;
-                        }
-                    }
-                    let target = checked(self.root, &normalized)?;
+                    let target = checked_material(self.root, key)?;
                     let directory = row["type"] == "directory";
                     if (directory && !target.is_dir()) || (!directory && !target.is_file()) {
                         return Err(format!("Invalid {name} path: {key}").into());
@@ -160,7 +206,7 @@ impl Store<'_> {
     ) -> Result<()> {
         let _lock = self.task_lock()?;
         let dir = self.task_dir(input)?;
-        let file = checked(self.root, &format!("{dir}/task.json"))?;
+        let file = checked_material(self.root, &format!("{dir}/task.json"))?;
         let mut data = object(&file)?;
         if field == "meta" {
             let key = key
@@ -238,7 +284,7 @@ impl Store<'_> {
     }
 
     pub fn archived(&self, month: Option<&str>) -> Result<Vec<String>> {
-        let archive = checked(self.root, ".trellis/tasks/archive")?;
+        let archive = checked_material(self.root, ".trellis/tasks/archive")?;
         let mut list = vec![];
         if let Some(m) = month {
             component(m)?
@@ -250,12 +296,15 @@ impl Store<'_> {
                 if !entry.file_type()?.is_dir() || month.is_some_and(|t| t != m) {
                     continue;
                 }
-                for task in fs::read_dir(checked(self.root, &format!("{TASKS}/archive/{m}"))?)? {
+                for task in fs::read_dir(checked_material(
+                    self.root,
+                    &format!("{TASKS}/archive/{m}"),
+                )?)? {
                     let task = task?;
                     if task.file_type()?.is_dir() {
                         let key =
                             format!("{TASKS}/archive/{m}/{}", task.file_name().to_string_lossy());
-                        if checked(self.root, &format!("{key}/task.json"))?.is_file() {
+                        if checked_material(self.root, &format!("{key}/task.json"))?.is_file() {
                             list.push(key)
                         }
                     }
@@ -285,20 +334,20 @@ impl Store<'_> {
         let new = format!("{prefix}-{slug}");
         let old_ref = format!("{TASKS}/{name}");
         let new_ref = format!("{TASKS}/{new}");
-        let from = checked(self.root, &old_ref)?;
-        let to = checked(self.root, &new_ref)?;
+        let from = checked_material(self.root, &old_ref)?;
+        let to = checked_material(self.root, &new_ref)?;
         if to.try_exists()? {
             return Err("Task destination exists".into());
         }
         self.check_new_name(&new)?;
         let mut changes = Changes::default();
-        for entry in fs::read_dir(checked(self.root, TASKS)?)? {
+        for entry in fs::read_dir(self.root.join(TASKS))? {
             let entry = entry?;
             if !entry.file_type()?.is_dir() || entry.file_name() == "archive" {
                 continue;
             }
             let key = format!("{TASKS}/{}", entry.file_name().to_string_lossy());
-            let file = checked(self.root, &format!("{key}/task.json"))?;
+            let file = checked_material(self.root, &format!("{key}/task.json"))?;
             if !file.is_file() {
                 continue;
             }
@@ -320,7 +369,7 @@ impl Store<'_> {
                 changes.save(&file, &task)?;
             }
             for kind in ["implement", "check"] {
-                let manifest = checked(self.root, &format!("{key}/{kind}.jsonl"))?;
+                let manifest = checked_material(self.root, &format!("{key}/{kind}.jsonl"))?;
                 if !manifest.is_file() {
                     continue;
                 }
@@ -369,7 +418,7 @@ impl Store<'_> {
                 }
             }
         }
-        let legacy = checked(self.root, ".trellis/.current-task")?;
+        let legacy = checked(&self.root.join(".trellis"), ".current-task")?;
         if legacy.is_file() && normalize_rel_input(&fs::read_to_string(&legacy)?) == old_ref && !dry
         {
             changes.replace(&legacy, Some(format!("{new_ref}\n").as_bytes()))?;

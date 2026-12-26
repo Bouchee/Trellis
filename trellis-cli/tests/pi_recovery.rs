@@ -104,3 +104,42 @@ fn inline_switch_and_invalid_context_output() {
     fs::write(&test, include_str!("fixtures/pi-recovery.ts")).unwrap();
     assert!(run(&mut bun(tmp.path(), &root, &test)).contains("PASS Pi inline project switches"));
 }
+
+#[cfg(unix)]
+#[test]
+#[ignore = "requires Bun"]
+fn shared_tasks_are_visible_to_the_pi_session() {
+    use std::os::unix::fs::symlink;
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("project");
+    fs::create_dir(&root).unwrap();
+    let command = || {
+        let mut c = cli(&root);
+        c.env("TRELLIS_CONTEXT_ID", "pi_shared");
+        c
+    };
+    run(command().args(["init", "pi", "--yes", "--user", "tester"]));
+    let tasks = root.join(".trellis/tasks");
+    let shared = temp.path().join("shared");
+    fs::rename(&tasks, &shared).unwrap();
+    symlink(&shared, &tasks).unwrap();
+    let p = run(command().args(["task", "create", "parent", "-d", "root"]));
+    let c = run(command().args(["task", "create", "leaf", "-d", "child", "--parent", &p]));
+    symlink(root.join(&c), tasks.join("nested-link")).unwrap();
+    let ext = root.join(".pi/extensions/trellis/index.ts");
+    fs::OpenOptions::new().append(true).open(&ext).unwrap().write_all(br#"
+import assert from "node:assert/strict";
+for (const ref of [".trellis/tasks/nested-link", ".trellis/tasks/../tasks/other", ".trellis/tasks/.."]) {
+  assert.equal(activeTaskDir(process.cwd(), ref), null);
+}
+const ctx = sessionContext(process.cwd(), "pi_shared");
+assert.equal(ctx.dir, join(process.cwd(), process.env.CHILD));
+assert.match(ctx.runtime, /Parent: .*parent\/prd.md/);
+assert.match(buildContext(process.cwd(), "implement", ctx.dir, "pi_shared"), /child/);
+console.log("verified");
+"#).unwrap();
+    assert_eq!(
+        run(bun(temp.path(), &root, &ext).env("CHILD", c)),
+        "verified"
+    );
+}

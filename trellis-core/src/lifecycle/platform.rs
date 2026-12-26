@@ -60,7 +60,10 @@ impl Store<'_> {
         };
         let (mode, diagnostic) = self.dispatch(platform);
         let inline = mode == DispatchMode::Inline && matches!(status, "planning" | "in_progress");
-        let text = bounded(&checked(self.root, ".trellis/workflow.md")?, 2_000_000)?;
+        let text = bounded(
+            &manage::checked_material(self.root, ".trellis/workflow.md")?,
+            2_000_000,
+        )?;
         let mut body = String::new();
         let name = if inline {
             format!("{status}-inline")

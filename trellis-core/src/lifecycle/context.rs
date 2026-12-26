@@ -2,36 +2,40 @@ use super::*;
 use serde_yaml_ng::Value as Yaml;
 
 // Archived children are absent from the active list. A missing record alone proves nothing.
-pub(super) fn archived_child(root: &Path, parent: &str, child: &str) -> bool {
+pub(super) fn archived_child(root: &Path, parent: &str, child: &str) -> Result<Option<String>> {
+    component(child)?;
     let archive = root.join(TASKS).join("archive");
-    if component(child).is_err() || archive.is_symlink() {
-        return false;
+    if archive.is_symlink() {
+        return Err("Linked archive directory".into());
     }
-    let Ok(months) = fs::read_dir(archive) else {
-        return false;
-    };
-    let mut found = false;
-    for month in months {
-        let Ok(month) = month else { return false };
-        if !month.file_type().is_ok_and(|kind| kind.is_dir()) {
+    if !archive.try_exists()? {
+        return Ok(None);
+    }
+    let mut found = None;
+    for month in fs::read_dir(archive)? {
+        let month = month?;
+        if !month.file_type()?.is_dir() {
             continue;
         }
         let path = month.path().join(child);
         if path.is_symlink() {
-            return false;
+            return Err(format!("Linked archived task: {child}").into());
         }
-        if !path.is_dir() {
+        if !path.try_exists()? {
             continue;
         }
-        let Ok(data) = object(&path.join("task.json")) else {
-            return false;
-        };
-        if found || data["parent"] != parent || data["status"] != "completed" {
-            return false;
+        let data = object(&path.join("task.json"))?;
+        if found.is_some() || data["parent"] != parent || data["status"] != "completed" {
+            return Err(format!("Conflicting archived child: {child}").into());
         }
-        found = true;
+        let month = month
+            .file_name()
+            .into_string()
+            .map_err(|_| "Invalid archive path")?;
+        component(&month)?;
+        found = Some(format!("{TASKS}/archive/{month}/{child}"));
     }
-    found
+    Ok(found)
 }
 
 pub(super) fn child_done(
@@ -44,7 +48,7 @@ pub(super) fn child_done(
         Some(t) if t["parent"] == parent && id != parent => {
             Some(matches!(t["status"].as_str(), Some("done" | "completed")))
         }
-        None if archived_child(root, parent, id) => Some(true),
+        None if matches!(archived_child(root, parent, id), Ok(Some(_))) => Some(true),
         _ => None,
     }
 }

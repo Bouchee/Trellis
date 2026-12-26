@@ -225,7 +225,13 @@ impl Store<'_> {
                         }
                         let path = manage::entry_path(&row)?
                             .ok_or_else(|| format!("Missing file path in {file}"))?;
-                        valid |= crate::project::checked(self.root, &path)?.is_file();
+                        let path = manage::material_key(
+                            self.root,
+                            &format!("{TASKS}/{name}"),
+                            &data,
+                            path,
+                        )?;
+                        valid |= manage::checked_material(self.root, &path)?.is_file();
                     }
                     valid
                 };
