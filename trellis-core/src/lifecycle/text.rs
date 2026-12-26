@@ -142,22 +142,29 @@ fn git_section(out: &mut String, git: &Value, short: &str) {
 fn name(task: &Value) -> &str {
     text(&task["dir"]).rsplit('/').next().unwrap_or("")
 }
-fn progress(t: &Value, all: &BTreeMap<&str, &Value>) -> String {
+fn progress(root: &Path, t: &Value, all: &BTreeMap<&str, &Value>) -> String {
     let children = items(&t["children"]);
     if children.is_empty() {
         return String::new();
     }
-    let done = children
-        .iter()
-        .filter(|c| {
-            all.get(text(c))
-                .is_none_or(|child| matches!(text(&child["status"]), "done" | "completed"))
-        })
-        .count();
-    format!(" [{done}/{} done]", children.len())
+    let mut done = 0;
+    let mut unresolved = 0;
+    for child in children {
+        let id = text(child);
+        match context::child_done(root, name(t), id, all.get(id).copied()) {
+            Some(true) => done += 1,
+            Some(false) => (),
+            None => unresolved += 1,
+        }
+    }
+    let mut result = format!(" [{done}/{} done]", children.len());
+    if unresolved > 0 {
+        let _ = write!(result, " [{unresolved} unresolved]");
+    }
+    result
 }
 
-fn tree(out: &mut String, tasks: &[Value], all: &BTreeMap<&str, &Value>) {
+fn tree(root: &Path, out: &mut String, tasks: &[Value], all: &BTreeMap<&str, &Value>) {
     let mut pending = tasks
         .iter()
         .rev()
@@ -175,13 +182,25 @@ fn tree(out: &mut String, tasks: &[Value], all: &BTreeMap<&str, &Value>) {
             "  ".repeat(depth),
             name(t),
             text(&t["status"]),
-            progress(t, all),
+            progress(root, t, all),
             t["assignee"].as_str().unwrap_or("-")
         );
         for child in items(&t["children"]).iter().rev() {
             if let Some(row) = all.get(text(child)) {
-                pending.push((row, depth + 1));
+                if row["parent"] == name(t) {
+                    pending.push((row, depth + 1));
+                }
             }
+        }
+    }
+    for task in tasks {
+        if seen.insert(name(task).to_owned()) {
+            let _ = writeln!(
+                out,
+                "- {}/ ({}) [unresolved parent]",
+                name(task),
+                text(&task["status"])
+            );
         }
     }
     if seen.is_empty() {
@@ -223,7 +242,7 @@ impl Store<'_> {
                 text(&t["priority"]),
                 text(&t["title"]),
                 text(&t["status"]),
-                progress(t, &all)
+                progress(self.root, t, &all)
             );
             if record {
                 mine += &format!(" — {}", name(t));
@@ -264,6 +283,9 @@ impl Store<'_> {
                     task["name"].as_str().unwrap_or(text(&task["id"])),
                     text(&task["status"])
                 );
+                if let Some(parent) = agent::parent_path(&task) {
+                    let _ = writeln!(out, "Parent: {parent}");
+                }
                 if !record {
                     out += &format!(
                         "Created: {}\n",
@@ -282,7 +304,7 @@ impl Store<'_> {
         }
         if !record {
             out += "\n## ACTIVE TASKS\n";
-            tree(&mut out, &tasks, &all);
+            tree(self.root, &mut out, &tasks, &all);
             out += "## MY TASKS (Assigned to me)\n";
             if mine.is_empty() {
                 out += "(no tasks assigned to you)\n";

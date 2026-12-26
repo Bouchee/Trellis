@@ -25,7 +25,7 @@ impl Store<'_> {
             return Err("Expected a task record".into());
         }
         let path = checked(self.root, &rel)?;
-        let mut task = object(&path)?;
+        let task = object(&path)?;
         let issue = task["meta"]["linear_issue"].as_str();
         if event == "create" {
             if issue.is_some() {
@@ -70,16 +70,33 @@ impl Store<'_> {
             let id = result["identifier"]
                 .as_str()
                 .ok_or("Missing issue identifier")?;
-            let mut changes = Changes::default();
-            if task["meta"].is_null() {
-                task["meta"] = json!({})
-            }
-            task["meta"]
-                .as_object_mut()
-                .ok_or("Invalid metadata")?
-                .insert("linear_issue".into(), json!(id));
-            changes.save(&path, &task)?;
-            changes.commit();
+            let merge = || -> Result<()> {
+                let _lock = self.task_lock()?;
+                let path = checked(self.root, &rel)?;
+                let mut latest = object(&path)?;
+                if task["id"].as_str().is_none()
+                    || ["id", "name", "createdAt", "title", "parent"]
+                        .iter()
+                        .any(|&k| latest[k] != task[k])
+                    || !latest["meta"]["linear_issue"].is_null()
+                {
+                    return Err("Task identity or Linear issue changed".into());
+                }
+                let mut changes = Changes::default();
+                if latest["meta"].is_null() {
+                    latest["meta"] = json!({})
+                }
+                latest["meta"]
+                    .as_object_mut()
+                    .ok_or("Invalid metadata")?
+                    .insert("linear_issue".into(), json!(id));
+                changes.save(&path, &latest)?;
+                changes.commit();
+                Ok(())
+            };
+            merge().map_err(|e| {
+                format!("Created Linear issue {id}, but failed to attach it: {e}. Check the task before retrying.")
+            })?;
             println!("Created Linear issue: {id}");
         } else if let Some(id) = issue {
             if event == "start" || event == "archive" {

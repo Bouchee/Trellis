@@ -883,6 +883,7 @@ function containInRoot(root: string, candidate: string): string | null {
 function sessionContext(root: string, key: string | null) {
   const unavailable = {
     dir: undefined,
+    parentRevision: null,
     inline: true,
     skipKeyword: "no-trellis",
     runtime: "Trellis context unavailable. Check trellis task current --source.",
@@ -914,6 +915,7 @@ function sessionContext(root: string, key: string | null) {
       dir,
       inline: response.dispatchMode === "inline",
       skipKeyword: typeof response.skipKeyword === "string" ? response.skipKeyword : "no-trellis",
+      parentRevision: str(response.parentRevision),
       runtime: overview + "\n\n" + workflow,
     };
   } catch {
@@ -974,8 +976,8 @@ function buildPrompt(
   const def = stripFM(raw);
   const first = input.prompt?.split(/\r?\n/, 1)[0] ?? "";
   const explicit = first.startsWith("Active task:") ? first.slice("Active task:".length).trim() : undefined;
-  const dir = explicit === undefined ? sessionContext(root, key).dir : undefined;
-  const ctx = buildContext(root, agent, dir, key, explicit);
+  if (!explicit) throw new Error("Start each subagent prompt with Active task: <task path>.");
+  const ctx = buildContext(root, agent, undefined, key, explicit);
   return [
     "## Trellis Agent Definition",
     def || "(missing)",
@@ -1540,12 +1542,12 @@ export default function trellisExtension(pi: {
         },
         prompt: {
           type: "string",
-          description: "Task prompt for the sub-agent.",
+          description: "Start with Active task: <task path> on its own line.",
         },
         mode: { type: "string", enum: ["single", "parallel", "chain"] },
         prompts: {
           type: "array",
-          items: { type: "string" },
+          items: { type: "string", description: "Start each prompt with Active task: <task path>." },
           maxItems: MAX_PARALLEL_PROMPTS,
         },
         model: {
@@ -1686,7 +1688,8 @@ export default function trellisExtension(pi: {
   // Events
   const invalidateSession = (event: unknown, ctx?: PiExtensionContext) => {
     const id = getKey(event, ctx);
-    for (const key of taskCtxSnapshot.keys()) {
+    // Inline sessions have runtime entries without a task snapshot.
+    for (const key of lastSentRuntimeCtx.keys()) {
       if (!key.startsWith(id + "::")) continue;
       taskCtxSnapshot.delete(key);
       lastSentTaskCtx.delete(key);
@@ -1768,6 +1771,8 @@ export default function trellisExtension(pi: {
     const runtimeContext = turn.inline
       ? turn.runtime
       : turn.runtime + "\nFor delegation use trellis_subagent and start the prompt with Active task: <task path>.";
+    // Keep the parent revision out of the model prompt.
+    const runtimeKey = JSON.stringify([runtimeContext, turn.parentRevision]);
     // Re-assert the current root's context on project switches: when the
     // session returns to an unchanged root, the root-scoped lastSent* maps
     // alone would leave the previous project's persisted update as the most
@@ -1776,9 +1781,9 @@ export default function trellisExtension(pi: {
     const switchedRoot = prevRoot !== undefined && prevRoot !== root;
     if (
       runtimeContext &&
-      (runtimeContext !== lastSentRuntimeCtx.get(key) || switchedRoot)
+      (runtimeKey !== lastSentRuntimeCtx.get(key) || switchedRoot)
     ) {
-      lastSentRuntimeCtx.set(key, runtimeContext);
+      lastSentRuntimeCtx.set(key, runtimeKey);
       updates.push(runtimeContext);
     }
     if (!turn.inline && (freshTaskCtx !== lastSentTaskCtx.get(key) || switchedRoot)) {

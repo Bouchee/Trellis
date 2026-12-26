@@ -58,6 +58,24 @@ In a mixed workspace, run `trellis task start <dir> --platform codex` after appr
 Inline mode keeps other clients’ manifests intact. Delegation requires curated implementation and check manifests.
 Omitting the flag preserves the earlier checks on existing manifests.
 
+### Plan work under a parent
+
+Use one root and direct children. Keep smaller steps in the current implementation plan.
+Before adding a child, check the parent's current PRD, plan and evidence. Resolve conflicts before writing.
+
+```sh
+trellis task create "Delivery" -d "Define acceptance" --slug delivery
+trellis task create "Verify export" -d "Check the output" --parent delivery
+```
+
+Record each child once in the parent plan. Keep independent tasks separate.
+Archive children before their parent. Older, deeper trees can still be closed from the leaves upward.
+An archived child still refers to its parent. Do not rename that parent or attach it under another task.
+`task create --force` refuses linked or invalid records. Back up both records before reconciling a broken link.
+
+Task writers sharing the same physical task directory and device state home use a local lock.
+Retry after `TASK_LOCK_BUSY`. The lock does not coordinate other machines, manual edits or older clients.
+
 ### Inspect task materials
 
 Run this read-only command from the workspace. Use the task directory printed by `trellis task current`.
@@ -71,6 +89,13 @@ The `implement` and `check` roles select their own manifests. The `research` rol
 The JSON contains `task`, `role`, `body`, `complete`, and `omitted`. Without `--json`, the command prints the body.
 Check `omitted` before using incomplete context. Only retrieve missing text from safe project paths.
 The byte budget counts UTF-8 material, headers, notices and the completion marker. Zero disables the corresponding limit.
+
+For a child, read the current PRD at the `Parent:` path before changes.
+A complete marker covers the injected materials only. The parent PRD is not embedded by default.
+Start each delegated request with `Active task: <task-dir>` on its own line.
+If Codex omits that request from SubagentStart, the role retrieves context using the delegated path.
+Pi requires the path for each delegated prompt. Claude and Droid leave calls without a task header unchanged.
+Context injection does not grant approval. Claude auto mode may reject a rewritten Agent request pending review.
 
 ## New workspaces
 

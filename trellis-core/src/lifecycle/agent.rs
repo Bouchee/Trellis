@@ -1,5 +1,6 @@
 use super::*;
 use crate::project::checked;
+use sha2::{Digest, Sha256};
 use std::io::Read;
 
 const MARKER: &str = "<!-- trellis-hook-injected -->\n";
@@ -36,6 +37,92 @@ fn material(path: &Path, limit: usize) -> std::result::Result<(String, bool), &'
         return Err("empty");
     }
     Ok((s.to_owned(), cut))
+}
+
+pub(super) fn parent_path(task: &Value) -> Option<String> {
+    if task["parent"].is_null() {
+        return None;
+    }
+    let name = task["parent"].as_str().unwrap_or_default();
+    if component(name).is_err() || name.chars().any(char::is_control) || name == "archive" {
+        return Some("unavailable".into());
+    }
+    Some(format!("{TASKS}/{name}/prd.md"))
+}
+
+pub(super) struct Parent {
+    pub path: String,
+    pub revision: String,
+}
+
+impl Parent {
+    pub fn read(root: &Path, task: &Value, child: &str) -> Option<Self> {
+        let path = parent_path(task)?;
+        let revision = || -> Result<String> {
+            let dir = path.strip_suffix("/prd.md").ok_or("Invalid parent")?;
+            let record = object(&checked(root, &format!("{dir}/task.json"))?)?;
+            if task["parent"] == child
+                || !record["children"]
+                    .as_array()
+                    .is_some_and(|ids| ids.iter().filter(|id| *id == child).count() == 1)
+            {
+                return Err("Inconsistent parent link".into());
+            }
+            let file = checked(root, &path)?;
+            if !file.is_file() {
+                return Err("Missing parent PRD".into());
+            }
+            let mut hash = Sha256::new();
+            let mut input = fs::File::open(file)?;
+            let mut bytes = [0; 8192];
+            let mut carry = 0;
+            let mut has_text = false;
+            loop {
+                let n = input.read(&mut bytes[carry..])?;
+                if n == 0 {
+                    break;
+                }
+                hash.update(&bytes[carry..carry + n]);
+                let end = carry + n;
+                // Keep a split UTF-8 character for the next read without hashing it twice.
+                let valid = match std::str::from_utf8(&bytes[..end]) {
+                    Ok(v) => v,
+                    Err(e) if e.error_len().is_none() => {
+                        std::str::from_utf8(&bytes[..e.valid_up_to()])?
+                    }
+                    Err(e) => return Err(e.into()),
+                };
+                if valid.contains('\0') {
+                    return Err("Binary parent PRD".into());
+                }
+                has_text |= !valid.trim().is_empty();
+                let start = valid.len();
+                carry = end - start;
+                bytes.copy_within(start..end, 0);
+            }
+            if carry != 0 || !has_text {
+                return Err("Empty parent PRD".into());
+            }
+            Ok(format!("{:x}", hash.finalize()))
+        };
+        let revision = revision().unwrap_or_else(|_| "unavailable".into());
+        Some(Self { path, revision })
+    }
+
+    fn append_pointer(self, remaining: &mut usize, body: &mut String, omitted: &mut Vec<Value>) {
+        let line = format!("Parent: {}\n", self.path);
+        let reason = if line.len() <= *remaining {
+            *remaining -= line.len();
+            body.push_str(&line);
+            if self.revision != "unavailable" {
+                return;
+            }
+            "unreadable"
+        } else {
+            "total_limit"
+        };
+        omitted.push(json!({"path":self.path,"reason":reason}));
+    }
 }
 
 impl Store<'_> {
@@ -81,7 +168,7 @@ impl Store<'_> {
         let name = self.resolve(input)?;
         let dir = format!("{TASKS}/{name}");
         checked(self.root, &format!("{dir}/task.json"))?;
-        object(&self.record(&name))?;
+        let task = object(&self.record(&name))?;
         let limits = &self.config["context_injection"];
         let cap = |key: &str, default: usize| match limits[key].as_u64() {
             Some(0) => usize::MAX,
@@ -150,7 +237,11 @@ impl Store<'_> {
         let mut seen = std::collections::BTreeSet::new();
         sources.retain(|(key, _)| seen.insert(key.clone()));
         let mut order = Vec::new();
-        let mut expected = pos;
+        let mut parent = Parent::read(self.root, &task, &name);
+        let mut expected = pos
+            + parent
+                .as_ref()
+                .map_or(0, |p| "Parent: \n".len() + p.path.len());
         for (index, (key, limit)) in sources.iter_mut().enumerate() {
             let path = checked(self.root, key)?;
             let size = path.metadata().map(|m| m.len() as usize).unwrap_or(0);
@@ -178,6 +269,7 @@ impl Store<'_> {
             .take_while(|x| x.0 < documents.len())
             .map(|x| "\n[total_limit] ".len() + sources[x.1].0.len())
             .sum::<usize>();
+        // Charge the pointer after current documents but emit it before all blocks.
         for (rank, index, path, size) in order {
             let (key, limit) = &sources[index];
             let (block, reason) = &mut blocks[index];
@@ -185,7 +277,11 @@ impl Store<'_> {
             // Protect full task documents. Reserve a recovery hint before the first
             // reference or a task document that already cannot fit.
             let reference = rank >= documents.len();
-            if !reference {
+            if reference {
+                if let Some(info) = parent.take() {
+                    info.append_pointer(&mut remaining, &mut body, &mut omitted);
+                }
+            } else {
                 later_docs -= "\n[total_limit] ".len() + key.len();
             }
             let overflows = size.min(*limit) > remaining.saturating_sub(header.len());
@@ -240,6 +336,9 @@ impl Store<'_> {
                 *block = notice;
             }
             *reason = Some(why);
+        }
+        if let Some(info) = parent {
+            info.append_pointer(&mut remaining, &mut body, &mut omitted);
         }
         for ((key, _), (block, reason)) in sources.into_iter().zip(blocks) {
             body += &block;

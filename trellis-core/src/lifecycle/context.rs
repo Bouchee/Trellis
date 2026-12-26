@@ -1,6 +1,54 @@
 use super::*;
 use serde_yaml_ng::Value as Yaml;
 
+// Archived children are absent from the active list. A missing record alone proves nothing.
+pub(super) fn archived_child(root: &Path, parent: &str, child: &str) -> bool {
+    let archive = root.join(TASKS).join("archive");
+    if component(child).is_err() || archive.is_symlink() {
+        return false;
+    }
+    let Ok(months) = fs::read_dir(archive) else {
+        return false;
+    };
+    let mut found = false;
+    for month in months {
+        let Ok(month) = month else { return false };
+        if !month.file_type().is_ok_and(|kind| kind.is_dir()) {
+            continue;
+        }
+        let path = month.path().join(child);
+        if path.is_symlink() {
+            return false;
+        }
+        if !path.is_dir() {
+            continue;
+        }
+        let Ok(data) = object(&path.join("task.json")) else {
+            return false;
+        };
+        if found || data["parent"] != parent || data["status"] != "completed" {
+            return false;
+        }
+        found = true;
+    }
+    found
+}
+
+pub(super) fn child_done(
+    root: &Path,
+    parent: &str,
+    id: &str,
+    task: Option<&Value>,
+) -> Option<bool> {
+    match task {
+        Some(t) if t["parent"] == parent && id != parent => {
+            Some(matches!(t["status"].as_str(), Some("done" | "completed")))
+        }
+        None if archived_child(root, parent, id) => Some(true),
+        _ => None,
+    }
+}
+
 fn git_info(path: &Path) -> Value {
     let run = |args: &[&str]| {
         Command::new("git")
@@ -132,10 +180,11 @@ impl Store<'_> {
                     .into_iter()
                     .flatten()
                     .filter(|id| {
-                        records.iter().any(|item| {
-                            item["dir"].as_str().and_then(|s| s.rsplit('/').next()) == id.as_str()
-                                && matches!(item["status"].as_str(), Some("done" | "completed"))
-                        })
+                        let Some(id) = id.as_str() else { return false };
+                        let child = records.iter().find(|t| {
+                            t["dir"].as_str().and_then(|s| s.rsplit('/').next()) == Some(id)
+                        });
+                        child_done(self.root, dir, id, child) == Some(true)
                     })
                     .count();
                 rows.push(json!({"dir":dir,"title":t["title"],"status":t["status"],"priority":t["priority"],

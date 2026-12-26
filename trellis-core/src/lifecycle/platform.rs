@@ -1,5 +1,6 @@
 //! Native platform event protocol. Only stdin metadata and checked project paths
 //! participate in context injection. Never execute tool-input commands.
+use super::agent::Parent;
 use super::*;
 use crate::project::checked;
 use sha2::{Digest, Sha256};
@@ -50,7 +51,7 @@ fn collect_indexes(dir: &Path, prefix: &str, depth: usize, out: &mut Vec<String>
 }
 
 impl Store<'_> {
-    fn breadcrumb(&self, platform: &str, state: &Value) -> Result<String> {
+    fn breadcrumb(&self, platform: &str, state: &Value, parent: Option<&Parent>) -> Result<String> {
         let task = &state["current_task"];
         let status = if state.get("error").is_some() {
             "task_error"
@@ -95,8 +96,18 @@ impl Store<'_> {
             }
             body.push_str(&message);
         }
+        let parent_line = parent
+            .map(|info| {
+                let advice = if info.revision == "unavailable" {
+                    "Parent requirements unavailable. Pause related writes."
+                } else {
+                    "Review the current parent requirements before changes."
+                };
+                format!("Parent: {}\n{advice}\n", info.path)
+            })
+            .unwrap_or_default();
         Ok(format!(
-            "<workflow-state>\nStatus: {status}\nTask: {}\n{}\n</workflow-state>",
+            "<workflow-state>\nStatus: {status}\nTask: {}\n{parent_line}{}\n</workflow-state>",
             task["dir"].as_str().unwrap_or("(none)"),
             body.trim()
         ))
@@ -119,6 +130,7 @@ impl Store<'_> {
         let developer = developer.as_deref().unwrap_or("(unset)");
         let mut body =
             format!("<trellis-context>\nDeveloper: {developer}\nCurrent task: {current}\n");
+        let parent_at = body.len();
         if let Ok(info) = self.snapshot("default") {
             let git = &info["git"];
             if git["isRepo"] == true {
@@ -186,6 +198,15 @@ impl Store<'_> {
         }
         body.push_str("Use trellis context for workspace details and .trellis/workflow.md for the complete workflow.");
         body.push_str("\n</trellis-context>");
+        if let Some(parent) = agent::parent_path(task) {
+            let line = format!("Parent: {parent}\n");
+            let line = if body.chars().count() + line.chars().count() < 2000 {
+                &line
+            } else {
+                "Parent: see trellis context --json\n"
+            };
+            body.insert_str(parent_at, line);
+        }
         body
     }
 
@@ -219,14 +240,18 @@ impl Store<'_> {
             file.write_all(ticket.to_string().as_bytes())?;
             file.keep()?;
         }
-        Ok(input
-            .get("command")
-            .map(|_| json!({"permission":"allow"}).to_string()))
+        Ok(None)
     }
 
     // The last project and last notice share one record per host session.
     // Cache failures always favor replay over suppressing potentially lost context.
-    fn repeated_notice(&self, platform: &str, input: &Value, body: Option<&str>) -> Result<bool> {
+    fn repeated_notice(
+        &self,
+        platform: &str,
+        input: &Value,
+        body: Option<&str>,
+        parent: Option<&Parent>,
+    ) -> Result<bool> {
         let ag = platform == "antigravity";
         let id = if ag {
             string(&input["conversationId"]).to_owned()
@@ -275,7 +300,11 @@ impl Store<'_> {
         let dirty = body.is_none();
         let digest = body.map(|text| {
             let inline = self.dispatch(platform).0 == DispatchMode::Inline;
-            format!("{:x}", Sha256::digest(json!([inline, text]).to_string()))
+            let key = match parent {
+                Some(p) => json!([inline, text, p.path, p.revision]),
+                None => json!([inline, text]),
+            };
+            format!("{:x}", Sha256::digest(key.to_string()))
         });
         let mut next = json!({"v":1,"root":root,"digest":digest,"dirty":dirty});
         let mut repeated = !dirty
@@ -315,43 +344,70 @@ impl Store<'_> {
             .or_else(|| input.get("toolInput"))
             .unwrap_or(input);
         let prompt = string(&tool["prompt"]);
-        let explicit = (event == "inject-subagent-context")
-            .then_some(prompt)
-            .and_then(|prompt| {
-                prompt
-                    .lines()
-                    .next()
-                    .and_then(|l| l.strip_prefix("Active task:"))
-                    .map(str::trim)
-            });
-        // A valid explicit delegation does not depend on the parent session pointer.
-        let state = if explicit.is_some() {
-            Value::Null
-        } else {
-            match self.current() {
-                Ok(state) => state,
-                Err(_) if matches!(event, "inject-workflow-state" | "session-start") => {
-                    json!({"error":true})
+        if event == "inject-subagent-context" {
+            let raw = tool["subagent_type"]
+                .as_str()
+                .or_else(|| tool["agent_type"].as_str())
+                .or_else(|| input["agent_type"].as_str())
+                .unwrap_or_default();
+            let Some(role @ ("implement" | "check" | "research")) = raw.strip_prefix("trellis-")
+            else {
+                return Ok(None);
+            };
+            // SubagentStart may not carry the delegation. Never guess from the host session.
+            let Some(task) = prompt
+                .lines()
+                .next()
+                .and_then(|s| s.strip_prefix("Active task:"))
+                .map(str::trim)
+            else {
+                if platform != "codex" {
+                    return Ok(None);
                 }
-                Err(err) => return Err(err),
+                let hint = format!("Use the delegated Active task path. Run trellis context --mode agent --role {role} --platform codex --task <dir> --json. Stop if the path is missing.");
+                return Ok(Some(envelope("SubagentStart", &hint).to_string()));
+            };
+            let data = self.agent_context(Some(task), role, platform)?;
+            let body = string(&data["body"]);
+            let response = if platform == "codex" {
+                envelope("SubagentStart", body)
+            } else {
+                let mut updated = tool.clone();
+                updated["prompt"] = json!(format!("{body}\n\n{prompt}"));
+                json!({"hookSpecificOutput":{"hookEventName":"PreToolUse","updatedInput":updated}})
+            };
+            return Ok(Some(response.to_string()));
+        }
+        let state = match self.current() {
+            Ok(state) => state,
+            Err(_) if matches!(event, "inject-workflow-state" | "session-start") => {
+                json!({"error":true})
             }
+            Err(err) => return Err(err),
         };
         let task = &state["current_task"];
         let dir = task["dir"].as_str();
         let ag = platform == "antigravity";
+        let parent = if event == "inject-workflow-state"
+            || (event == "session-start" && (platform == "pi" || input["source"] == "compact"))
+        {
+            dir.and_then(|dir| Parent::read(self.root, task, dir.rsplit('/').next()?))
+        } else {
+            None
+        };
         let keyword = self.config["prompt_injection"]["skip_keyword"]
             .as_str()
             .unwrap_or("no-trellis");
         if event == "inject-workflow-state" {
             let prompt = if ag { "lastUserInput" } else { "prompt" };
             if skip(string(&input[prompt]), keyword) {
-                let _ = self.repeated_notice(platform, input, None);
+                let _ = self.repeated_notice(platform, input, None, None);
                 return Ok(None);
             }
-            let body = self.breadcrumb(platform, &state)?;
+            let body = self.breadcrumb(platform, &state, parent.as_ref())?;
             let cacheable = state.get("error").is_none().then_some(body.as_str());
             if self
-                .repeated_notice(platform, input, cacheable)
+                .repeated_notice(platform, input, cacheable, parent.as_ref())
                 .unwrap_or(false)
             {
                 return Ok(None);
@@ -364,7 +420,7 @@ impl Store<'_> {
             return Ok(Some(response.to_string()));
         }
         if event == "session-start" {
-            let _ = self.repeated_notice(platform, input, None);
+            let _ = self.repeated_notice(platform, input, None, None);
         }
         if ag {
             if event != "session-start" {
@@ -402,9 +458,10 @@ impl Store<'_> {
                 let mut body = self.session_overview(platform, &state);
                 // Compaction can continue the current turn without another prompt event.
                 if platform != "pi" && input["source"] == "compact" {
-                    let notice = self.breadcrumb(platform, &state)?;
+                    let notice = self.breadcrumb(platform, &state, parent.as_ref())?;
                     if state.get("error").is_none() {
-                        let _ = self.repeated_notice(platform, input, Some(&notice));
+                        let _ =
+                            self.repeated_notice(platform, input, Some(&notice), parent.as_ref());
                     }
                     body.push('\n');
                     body.push_str(&notice);
@@ -424,42 +481,16 @@ impl Store<'_> {
                         } else {
                             "sub-agent"
                         });
-                    response["workflowState"] = json!(self.breadcrumb(platform, &state)?);
+                    response["workflowState"] =
+                        json!(self.breadcrumb(platform, &state, parent.as_ref())?);
+                    if let Some(info) = parent {
+                        response["parentRevision"] = json!(info.revision);
+                    }
                     response["taskDir"] = json!(dir.filter(|_| state.get("error").is_none()));
                 } else {
                     response["additional_context"] = json!(body)
                 }
                 response.to_string()
-            }
-            "inject-subagent-context" => {
-                let raw = tool["subagent_type"]
-                    .as_str()
-                    .or_else(|| tool["agent_type"].as_str())
-                    .or_else(|| input["agent_type"].as_str())
-                    .unwrap_or_default();
-                let role = raw.strip_prefix("trellis-").unwrap_or(raw);
-                if !matches!(role, "implement" | "check" | "research") {
-                    return Ok(None);
-                }
-                let body = if let Some(task) = explicit.or(dir) {
-                    let data = self.agent_context(Some(task), role, platform)?;
-                    string(&data["body"]).to_owned()
-                } else if role == "research" {
-                    self.breadcrumb(platform, &state)?
-                } else {
-                    return Ok(None);
-                };
-                if platform == "codex" {
-                    envelope("SubagentStart", &body).to_string()
-                } else {
-                    let mut updated = tool.clone();
-                    updated["prompt"] = json!(format!("{body}\n\n{prompt}"));
-                    let mut result = json!({"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","updatedInput":updated}});
-                    result["updated_input"] = updated.clone();
-                    result["updatedInput"] = updated;
-                    result["permission"] = json!("allow");
-                    result.to_string()
-                }
             }
             _ => return Err("Unknown hook event".into()),
         };

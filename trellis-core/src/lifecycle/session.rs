@@ -187,6 +187,7 @@ impl Store<'_> {
         } else {
             None
         };
+        let lock = self.task_lock()?;
         let name = self.resolve(input)?;
         let path = self.record(&name);
         let mut data = object(&path)?;
@@ -265,11 +266,13 @@ impl Store<'_> {
         }
         println!("Started: {reference}");
         let _ = std::io::stdout().flush();
+        drop(lock);
         self.hook("after_start", &path);
         Ok(())
     }
 
     pub fn bind(&self, input: &str) -> Result<()> {
+        let lock = self.task_lock()?;
         let name = self.resolve(input)?;
         if object(&self.record(&name))?["status"] != "in_progress" {
             return Err("Only in_progress tasks can be bound".into());
@@ -280,6 +283,7 @@ impl Store<'_> {
             return Err("No session identity".into());
         }
         changes.commit();
+        drop(lock);
         println!("Current task: {reference}");
         Ok(())
     }
@@ -346,6 +350,7 @@ impl Store<'_> {
     }
 
     pub(super) fn finish_for(&self, id: &str) -> Result<()> {
+        let lock = self.task_lock()?;
         let session_path = self.session(id);
         if session_path.is_symlink() {
             return Err("Refusing linked metadata".into());
@@ -358,6 +363,7 @@ impl Store<'_> {
             .ok()
             .and_then(|d| Self::parse_session_task(&d));
         fs::remove_file(&session_path)?;
+        drop(lock);
         if let Some(name) = valid_name {
             println!("Cleared current task (was: {TASKS}/{name})");
             let _ = std::io::stdout().flush();

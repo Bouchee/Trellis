@@ -117,23 +117,19 @@ impl Store<'_> {
         let prefix = now.format("%m-%d").to_string();
         let slug = slug(&title, args.slug, &prefix)?;
         let name = format!("{prefix}-{slug}");
+        let lock = self.task_lock()?;
         let base = self.root.join(TASKS);
         let dir = base.join(&name);
-        let archive = base.join("archive");
-        if archive.try_exists()? {
-            for month in fs::read_dir(archive)? {
-                let entry = month?;
-                if !entry.file_type()?.is_dir() {
-                    continue;
-                }
-                if entry.path().join(&name).try_exists()? {
-                    return Err("Task already archived".into());
-                }
-            }
-        }
         let parent = args.parent.map(|s| self.resolve(&s)).transpose()?;
         if parent.as_ref() == Some(&name) {
             return Err("Cannot parent a task to itself".into());
+        }
+        if let Some(p) = &parent {
+            let parent_record = object(&self.record(p))?;
+            self.check_relations(p, &parent_record)?;
+            if !parent_record["parent"].is_null() {
+                return Err("Only root tasks can have children".into());
+            }
         }
         let base_branch = args
             .base_branch
@@ -156,12 +152,23 @@ impl Store<'_> {
             "commit":null,"pr_url":null,"subtasks":[],"children":[],"parent":parent,"relatedFiles":[],
             "notes":"","meta":meta
         });
-        fs::create_dir_all(&base)?;
+
         let fresh = !dir.try_exists()?;
         if fresh {
+            self.check_new_name(&name)?;
             fs::create_dir(&dir)?;
         } else if !args.force || dir.is_symlink() || !dir.is_dir() {
             return Err(format!("Task already exists: {name}").into());
+        }
+        if !fresh {
+            let old = object(&self.record(&name))?;
+            self.check_relations(&name, &old)?;
+            if old["id"].as_str().is_none()
+                || !old["parent"].is_null()
+                || !old["children"].as_array().is_some_and(Vec::is_empty)
+            {
+                return Err("Cannot force overwrite a linked or invalid task".into());
+            }
         }
         let result = (|| -> Result<()> {
             let mut changes = Changes::default();
@@ -212,6 +219,7 @@ impl Store<'_> {
                 Err(e) => eprintln!("Warning: activation failed: {e}"),
             }
         }
+        drop(lock);
         if run_hooks {
             self.hook("after_create", &self.record(&name));
         }

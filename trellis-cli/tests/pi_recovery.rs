@@ -63,7 +63,12 @@ fn explicit_task_overrides_active_task() {
     let ext = root.join(".pi/extensions/trellis/index.ts");
     let mut file = fs::OpenOptions::new().append(true).open(&ext).unwrap();
     file.write_all(
-        b"\nconsole.log(buildPrompt(process.cwd(), {prompt:process.env.BRIEF}, null));\n",
+        br#"
+import assert from "node:assert/strict";
+assert.throws(() => buildPrompt(process.cwd(), {prompt:"missing"}, null), /Start each subagent/);
+assert.throws(() => buildPrompt(process.cwd(), {prompt:"Active task: ../bad"}, null), /Cannot load/);
+console.log(buildPrompt(process.cwd(), {prompt:process.env.BRIEF}, null));
+"#,
     )
     .unwrap();
     drop(file);
@@ -93,7 +98,7 @@ fn inline_switch_and_invalid_context_output() {
         .append(true)
         .open(ext)
         .unwrap()
-        .write_all(b"\nexport { buildContext, buildPrompt };\n")
+        .write_all(b"\nexport { buildContext, buildPrompt, runSubagent };\n")
         .unwrap();
     let test = root.join("recovery.ts");
     fs::write(&test, include_str!("fixtures/pi-recovery.ts")).unwrap();

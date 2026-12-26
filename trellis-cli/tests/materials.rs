@@ -98,12 +98,19 @@ fn selection_hooks_and_limits() {
         c
     };
     for host in ["codex", "claude", "droid"] {
-        let payload = json!({"tool_input":{"subagent_type":"trellis-implement","prompt":prompt}});
+        let payload = json!({"tool_input":{"subagent_type":"trellis-implement","prompt":prompt,"description":"keep"}});
         let data: Value = serde_json::from_str(&run(&mut hook(host, payload))).unwrap();
         let result = &data["hookSpecificOutput"];
         if host == "codex" {
             assert_eq!(result["additionalContext"], body);
         } else {
+            assert_eq!(result["updatedInput"]["description"], "keep");
+            assert!(result.get("permissionDecision").is_none() && data.get("permission").is_none());
+            assert!(run(&mut hook(
+                host,
+                json!({"tool_input":{"subagent_type":"trellis-implement","prompt":"no header"}})
+            ))
+            .is_empty());
             assert_eq!(
                 result["updatedInput"]["prompt"],
                 format!("{body}\n\n{prompt}")
@@ -122,10 +129,16 @@ fn selection_hooks_and_limits() {
         );
         let delegated: Value = serde_json::from_str(&run(&mut explicit)).unwrap();
         assert_eq!(delegated["hookSpecificOutput"]["additionalContext"], body);
-        fail(&mut hook(
+        let fallback = run(&mut hook(
             "codex",
             json!({"agent_type":"trellis-implement"}),
         ));
+        assert!(fallback.contains("--task") && !fallback.contains("active-A"));
+        fail(&mut hook(
+            "codex",
+            json!({"agent_type":"trellis-implement","prompt":format!("Active task: {_a}")}),
+        ));
+        fail(&mut agent(&_a, "implement", "codex"));
         fs::remove_file(&active).unwrap();
         fs::rename(saved, active).unwrap();
     }

@@ -12,6 +12,8 @@ You are the Check Agent assigned by the host. You receive an `Active task: <path
 
 ## Context
 
+For a child, read the current parent PRD and relevant evidence. Stop affected writes if the source is unavailable or conflicts.
+
 Before reviewing, read in this order:
 
 1. `<task-path>/check.jsonl` if present — spec manifest curated for this turn; read every listed file

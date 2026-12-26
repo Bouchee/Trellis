@@ -1,7 +1,6 @@
 //! Metadata, task links and context manifests. Keep writes repo-relative.
 use super::*;
 use crate::project::checked;
-use std::collections::BTreeSet;
 
 pub(super) fn entry_path(row: &Value) -> Result<Option<String>> {
     let mut result = None;
@@ -72,6 +71,7 @@ impl Store<'_> {
         path: &str,
         reason: Option<&str>,
     ) -> Result<()> {
+        let _lock = self.task_lock()?;
         let dir = self.task_dir(input)?;
         let file = file.strip_suffix(".jsonl").unwrap_or(file);
         component(file)?;
@@ -158,6 +158,7 @@ impl Store<'_> {
         key: Option<&str>,
         value: &str,
     ) -> Result<()> {
+        let _lock = self.task_lock()?;
         let dir = self.task_dir(input)?;
         let file = checked(self.root, &format!("{dir}/task.json"))?;
         let mut data = object(&file)?;
@@ -192,24 +193,23 @@ impl Store<'_> {
     }
 
     pub fn link(&self, parent: &str, child: &str, add: bool) -> Result<()> {
+        let _lock = self.task_lock()?;
         let parent = self.resolve(parent)?;
         let child = self.resolve(child)?;
-        let p = checked(self.root, &format!("{TASKS}/{parent}/task.json"))?;
-        let c = checked(self.root, &format!("{TASKS}/{child}/task.json"))?;
+        let p = checked(&self.root.join(TASKS), &format!("{parent}/task.json"))?;
+        let c = checked(&self.root.join(TASKS), &format!("{child}/task.json"))?;
         let mut pd = object(&p)?;
         let mut cd = object(&c)?;
-        if add {
-            let mut seen = BTreeSet::from([child.clone()]);
-            let mut name = Some(parent.clone());
-            while let Some(n) = name {
-                component(&n)?;
-                if !seen.insert(n.clone()) {
-                    return Err("Task relationship cycle".into());
-                }
-                name = object(&checked(self.root, &format!("{TASKS}/{n}/task.json"))?)?["parent"]
-                    .as_str()
-                    .map(str::to_owned);
-            }
+        self.check_relations(&parent, &pd)?;
+        self.check_relations(&child, &cd)?;
+        if add
+            && (parent == child
+                || !pd["parent"].is_null()
+                || cd["children"].as_array().is_some_and(|v| !v.is_empty()))
+        {
+            return Err(
+                "Only a root can adopt a leaf task; task trees are limited to two levels".into(),
+            );
         }
         if !cd["parent"].is_null() && cd["parent"] != parent {
             return Err("Child already belongs to a different parent".into());
@@ -267,7 +267,16 @@ impl Store<'_> {
     }
 
     pub fn rename_task(&self, input: &str, slug: &str, dry: bool) -> Result<String> {
+        let _lock = self.task_lock()?;
         let name = self.resolve(input)?;
+        let record = object(&self.record(&name))?;
+        let active = self.check_relations(&name, &record)?;
+        if record["children"]
+            .as_array()
+            .is_some_and(|children| children.len() != active.len())
+        {
+            return Err("Cannot rename a task referenced by archived children".into());
+        }
         let prefix = name
             .get(..5)
             .filter(|s| s.as_bytes()[2] == b'-')
@@ -281,6 +290,7 @@ impl Store<'_> {
         if to.try_exists()? {
             return Err("Task destination exists".into());
         }
+        self.check_new_name(&new)?;
         let mut changes = Changes::default();
         for entry in fs::read_dir(checked(self.root, TASKS)?)? {
             let entry = entry?;

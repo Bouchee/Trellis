@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn archive_rolls_back_child_updates_and_keeps_sessions_on_failure() -> Result<()> {
+fn archive_preserves_sessions_on_inconsistent_relations() -> Result<()> {
     let temp = tempfile::tempdir()?;
     let root = temp.path();
     let store = Store::open(root)?;
@@ -20,6 +20,26 @@ fn archive_rolls_back_child_updates_and_keeps_sessions_on_failure() -> Result<()
     assert_eq!(fs::read_to_string(store.record("parent"))?, parent);
     assert_eq!(fs::read_to_string(store.record("child"))?, child);
     assert!(session.is_file());
+    Ok(())
+}
+
+#[test]
+fn archive_rolls_back_a_saved_task_after_session_cleanup_fails() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let root = temp.path();
+    let store = Store::open(root)?;
+    let file = store.record("leaf");
+    fs::create_dir_all(file.parent().unwrap())?;
+    let original = br#"{"status":"planning"}"#;
+    fs::write(&file, original)?;
+    // A second link lets us distinguish rollback after save from rejection before save.
+    let witness = root.join("original");
+    fs::hard_link(&file, &witness)?;
+    fs::create_dir_all(&store.runtime)?;
+    fs::write(store.runtime.join("sessions"), "not a directory")?;
+    assert!(store.archive("leaf", true, false).is_err());
+    fs::write(witness, "probe")?;
+    assert_eq!(fs::read(&file)?, original);
     Ok(())
 }
 

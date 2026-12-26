@@ -118,6 +118,7 @@ impl Store<'_> {
         skip_validation: bool,
         run_hooks: bool,
     ) -> Result<String> {
+        let lock = self.task_lock()?;
         let name = self.resolve(input)?;
         let now = Local::now();
         let source = format!("{TASKS}/{name}");
@@ -133,25 +134,9 @@ impl Store<'_> {
         self.check_branch(&data, skip_validation)?;
         let mut paths = vec![dest.clone()];
         let mut changes = Changes::default();
-        if let Some(children) = data["children"].as_array() {
-            for child in children {
-                let child = child.as_str().ok_or("Invalid child name")?;
-                component(child)?;
-                let dir = self.root.join(TASKS).join(child);
-                if child == name || child == "archive" || dir.is_symlink() {
-                    return Err("Invalid child directory".into());
-                }
-                let file = self.record(child);
-                if !file.try_exists()? {
-                    continue;
-                }
-                let mut record = object(&file)?;
-                if record["parent"] == name {
-                    record["parent"] = Value::Null;
-                    changes.save(&file, &record)?;
-                    paths.push(format!("{TASKS}/{child}/task.json"));
-                }
-            }
+        let active = self.check_relations(&name, &data)?;
+        if !active.is_empty() {
+            return Err(format!("Archive active children first: {}", active.join(", ")).into());
         }
         data["status"] = json!("completed");
         data["completedAt"] = json!(now.format("%Y-%m-%d").to_string());
@@ -160,6 +145,7 @@ impl Store<'_> {
         fs::create_dir_all(folder)?;
         fs::rename(self.root.join(&source), &target)?;
         changes.commit();
+        drop(lock);
 
         // A Git failure after the move leaves the archive available for recovery.
         if !no_commit && self.auto_commit_enabled() && self.is_git_worktree() {

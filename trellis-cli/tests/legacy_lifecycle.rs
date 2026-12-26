@@ -48,11 +48,15 @@ fn exercise(root: &Path, rust_first: bool) -> Value {
             c.arg(root.join(".trellis/scripts/task.py"));
             c
         };
-        c.env("PYTHONUTF8", "1")
-            .env("PYTHONDONTWRITEBYTECODE", "1")
-            .env("TRELLIS_DEVELOPER", "dev")
-            .env("TRELLIS_CONTEXT_ID", "a")
-            .env("GIT_TERMINAL_PROMPT", "0");
+        c.env(
+            "TRELLIS_STATE_HOME",
+            root.parent().unwrap().join("device-state"),
+        )
+        .env("PYTHONUTF8", "1")
+        .env("PYTHONDONTWRITEBYTECODE", "1")
+        .env("TRELLIS_DEVELOPER", "dev")
+        .env("TRELLIS_CONTEXT_ID", "a")
+        .env("GIT_TERMINAL_PROMPT", "0");
         c
     };
     let first = |args: &[&str], code| invoke(command(rust_first).args(args), code).0;
@@ -112,6 +116,12 @@ fn exercise(root: &Path, rust_first: bool) -> Value {
     first(&["archive", &child, "--no-commit"], 1);
     assert_eq!(data(&child)["status"], "in_progress");
     assert_eq!(second(&["current"], 0), child);
+    if rust_first {
+        // Native archive now refuses to detach active children. Legacy still does it implicitly.
+        first(&["archive", &parent, "--no-commit"], 1);
+        assert_eq!(data(&parent)["children"], json!([child_name]));
+        first(&["remove-subtask", &parent, &child], 0);
+    }
     let archived = first(&["archive", &parent, "--no-commit"], 0);
     assert_eq!(data(&archived)["status"], "completed");
     assert!(data(&child).get("parent").unwrap().is_null());

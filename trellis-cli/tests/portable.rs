@@ -367,7 +367,13 @@ fn isolated_workspace() {
     let body = agent["hookSpecificOutput"]["additionalContext"]
         .as_str()
         .unwrap();
-    assert!(body.contains("Portable project") && body.contains("workflow.md"));
+    assert!(body.contains("--task") && !body.contains("Portable project"));
+    let explicit = event(
+        r,
+        &["hook", "inject-subagent-context", "--platform", "codex"],
+        json!({"agent_type":"trellis-implement","prompt":format!("Active task: {task}")}),
+    );
+    assert!(explicit.contains("Portable project") && explicit.contains("workflow.md"));
     assert!(invoke(r, &["hook", "statusline", "--platform", "claude"]).contains("Native task"));
     invoke(
         r,
@@ -675,6 +681,15 @@ fn all_hosts_and_shared_digest() {
             ),
             &payload.to_string(),
         );
+        if line.contains("inject-shell-session-context")
+            || (line.contains("inject-subagent-context") && host != "codex")
+        {
+            assert!(output.is_empty(), "{line}");
+            continue;
+        }
+        if line.contains("inject-subagent-context") {
+            assert!(output.contains("--task"));
+        }
         assert!(!output.is_empty(), "{line}");
         if !line.contains("statusline") {
             parse(&output);
@@ -849,4 +864,220 @@ fn dispatch_matrix() {
         .as_str()
         .unwrap()
         .contains("implementation.\ncodex.dispatch_mode:"));
+}
+
+#[test]
+fn parent_context_and_notice_refresh() {
+    let f = Fixture::new();
+    let r = &f.project("parent-refresh");
+    invoke(r, &["init", "codex", "--user", "qa"]);
+    let p = invoke(
+        r,
+        &[
+            "task",
+            "create",
+            "Parent",
+            "--slug",
+            "父任务",
+            "-d",
+            "purpose",
+        ],
+    );
+    let pi = || {
+        parse(&event(
+            r,
+            &["hook", "session-start", "--platform", "pi"],
+            json!({}),
+        ))
+    };
+    assert!(pi().get("parentRevision").is_none());
+    let c = invoke(
+        r,
+        &["task", "create", "Child", "-d", "goal", "--parent", &p],
+    );
+    let prd = format!("{p}/prd.md");
+    let file = r.join(&prd);
+    fs::write(&file, "parent-a").unwrap();
+    let header = format!("Parent: {prd}");
+    for role in ["implement", "check"] {
+        invoke(r, &["task", "add-context", &c, role, "AGENTS.md", "spec"]);
+    }
+    let load = |role| {
+        parse(&invoke(
+            r,
+            &[
+                "context",
+                "--mode",
+                "agent",
+                "--role",
+                role,
+                "--platform",
+                "codex",
+                "--json",
+                "--task",
+                &c,
+            ],
+        ))
+    };
+    for role in ["implement", "check", "research"] {
+        let data = load(role);
+        assert_eq!(data["complete"], true, "{}", data["omitted"]);
+        let body = data["body"].as_str().unwrap();
+        assert_eq!(body.lines().nth(1), Some("<!-- trellis-hook-injected -->"));
+        assert_eq!(body.lines().nth(2), Some(header.as_str()));
+        assert!(!body.contains("parent-a"));
+    }
+    let cfg = r.join(".trellis/config.yaml");
+    let size = load("implement")["body"].as_str().unwrap().len();
+    for limit in [size, size - 1, 96, 4] {
+        fs::write(
+            &cfg,
+            format!("context_injection:\n  max_total_bytes: {limit}\n"),
+        )
+        .unwrap();
+        let data = load("implement");
+        let body = data["body"].as_str().unwrap();
+        assert!(body.len() <= limit && !body.contains('�'));
+        assert_eq!(data["complete"], limit == size);
+        if limit == 4 {
+            assert!(data["omitted"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|item| item["path"] == prd));
+        }
+    }
+    fs::write(&cfg, "{}").unwrap();
+    assert_eq!(pi()["parentRevision"], hash(b"parent-a"));
+    let notify = || event(r, &HOOK, json!({}));
+    assert!(notify().contains(&header));
+    assert!(notify().is_empty());
+    fs::write(&file, "parent-b").unwrap();
+    assert!(notify().contains(&header));
+    assert!(notify().is_empty());
+    assert_eq!(pi()["parentRevision"], hash(b"parent-b"));
+    let compact = event(
+        r,
+        &["hook", "session-start", "--platform", "claude"],
+        json!({"source":"compact"}),
+    );
+    assert!(compact.contains(&header));
+    assert!(notify().is_empty());
+    let ag = |n| {
+        event(
+            r,
+            &["hook", "inject-workflow-state", "--platform", "antigravity"],
+            json!({"conversationId":"demo","invocationNum":n}),
+        )
+    };
+    assert!(ag(0).contains(&header));
+    assert!(ag(1).is_empty());
+    fs::remove_file(&file).unwrap();
+    assert!(ag(2).contains("Pause related writes"));
+    assert!(ag(3).is_empty());
+    assert!(notify().contains("Pause related writes"));
+    assert_eq!(pi()["parentRevision"], "unavailable");
+    assert_eq!(load("research")["complete"], false);
+    fs::write(&file, "parent-b").unwrap();
+    assert!(notify().contains("Review the current parent requirements"));
+    assert!(ag(4).contains(&header));
+    assert!(ag(5).is_empty());
+    assert!(session(r, "codex", Some(&c)).contains(&header));
+    let state =
+        f.0.path()
+            .join("device-state/workflow-state/v1/claude")
+            .join(format!("{}.json", hash(b"codex_test")));
+    let cached = parse(&fs::read_to_string(&state).unwrap());
+    assert_eq!(cached["v"], 1);
+    assert!(cached.get("parentRevision").is_none());
+    fs::write(&state, "{").unwrap();
+    assert!(notify().contains(&header));
+    assert!(notify().is_empty());
+}
+
+#[test]
+fn shell_session_tickets_do_not_authorize_commands() {
+    let f = Fixture::new();
+    let r = &f.project("tickets");
+    invoke(r, &["init", "droid", "--user", "qa"]);
+    let tickets = PathBuf::from(invoke(r, &["local-state"])).join(".runtime/shell-tickets");
+    for payload in [
+        json!({"command":"trellis task current"}),
+        json!({"tool_input":{"command":"trellis task current"}}),
+    ] {
+        assert!(event(
+            r,
+            &[
+                "hook",
+                "inject-shell-session-context",
+                "--platform",
+                "droid"
+            ],
+            payload
+        )
+        .is_empty());
+    }
+    let files = fs::read_dir(tickets).unwrap();
+    assert_eq!(files.count(), 2);
+}
+
+#[test]
+fn parent_must_have_text_and_reciprocal_link() {
+    let f = Fixture::new();
+    let r = &f.project("parent-input");
+    invoke(r, &["init", "codex", "--user", "qa"]);
+    let p = invoke(r, &["task", "create", "Parent", "-d", "test"]);
+    let child = invoke(
+        r,
+        &["task", "create", "Child", "-d", "test", "--parent", &p],
+    );
+    let record = r.join(&p).join("task.json");
+    let prd = r.join(&p).join("prd.md");
+    let pi = || {
+        parse(&event(
+            r,
+            &["hook", "session-start", "--platform", "pi"],
+            json!({}),
+        ))
+    };
+    let check = || {
+        assert_eq!(pi()["parentRevision"], "unavailable");
+        let result = parse(&invoke(
+            r,
+            &[
+                "context",
+                "--mode",
+                "agent",
+                "--role",
+                "research",
+                "--platform",
+                "codex",
+                "--task",
+                &child,
+                "--json",
+            ],
+        ));
+        assert_eq!(result["complete"], false);
+        assert_eq!(result["omitted"][0]["reason"], "unreadable");
+        assert!(!result["body"]
+            .as_str()
+            .unwrap()
+            .contains("<!-- trellis-hook-injected -->"));
+    };
+    for bytes in [
+        b"   \n".as_slice(),
+        b"binary\0text",
+        b"text\xff",
+        b"tail\xe4",
+    ] {
+        fs::write(&prd, bytes).unwrap();
+        check();
+    }
+    let long = format!("{}任务{}", " ".repeat(8191), " ".repeat(8192));
+    fs::write(&prd, &long).unwrap();
+    assert_eq!(pi()["parentRevision"], hash(long.as_bytes()));
+    let mut parent: Value = serde_json::from_slice(&fs::read(&record).unwrap()).unwrap();
+    parent["children"] = json!([]);
+    fs::write(record, parent.to_string()).unwrap();
+    check();
 }

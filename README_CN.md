@@ -39,6 +39,8 @@ trellis task list
 
 默认启用 Codex。也可以在 `init` 后指定一个或多个助手，例如 `trellis init claude` 或 `trellis init codex antigravity`。可选值为 `codex`、`claude`、`droid`、`pi` 和 `antigravity`。
 
+新任务最多两级。追加子任务前先核对父任务的要求和已有成果，再把交付项登记到父任务的实施计划。旧任务树仍可从叶节点向上归档。详见[任务关系与兼容性](trellis-cli/README.md#plan-work-under-a-parent)。
+
 首次初始化后，在编程助手中输入以下提示，建立项目规范。
 
 > 继续 Bootstrap Guidelines 任务。找出项目的构建和测试命令，列出出处。等我确认后再写入项目规范。

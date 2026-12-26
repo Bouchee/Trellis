@@ -46,6 +46,10 @@ The Trellis task system is stored entirely under `.trellis/tasks/` in the user p
 
 ## Parent / Child Task Trees
 
+Only a root can receive children. An existing task with child references cannot become a child, even after their archive.
+A parent with unarchived children cannot be archived. Close older trees from the leaves upward.
+For inconsistent links, back up and check both records before correction. Do not force a replacement.
+
 Parent/child task relationships are for work structure. A parent task groups related deliverables under one source requirement set; it is not a dependency scheduler and does not replace the child task's own planning artifacts.
 
 Use a parent task when a request has multiple independently verifiable deliverables. The parent owns:

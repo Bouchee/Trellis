@@ -9,13 +9,21 @@ description: "Resolve requirements and obtain approval before implementation of 
 
 Use this skill after the user agrees to task creation.
 Reuse the current task when possible.
+Before you create or link a child, read the proposed parent's current PRD, plan, and relevant results.
+Before writing, explain the applicable requirement, constraint, evidence, and gap to the user.
+Reuse existing results. Keep steps in the current plan. Add independent deliverables as siblings under the root.
+For exploratory work, state the question and when to stop. For a correction, cite the failure.
+If information is missing, retrieve it. If requirements conflict, stop writes and ask the user to resolve the conflict.
 For a new task, supply a nonempty title and description.
-Use a slug without a date prefix.
+Use a slug without a date prefix. For a child, add `--parent <root-task-dir>` to the following command.
 
 ```sh
 trellis task create "<title>" --description "<summary>" --slug <slug>
 ```
 
+After creating or linking a child, record its path, goal, prerequisites, and progress once in the parent's `implement.md`.
+Read the latest plan before editing. Preserve other entries and report concurrent conflicts.
+Do not change the parent's requirements or design merely to register a child.
 Use the returned directory as `<task-dir>`.
 Record the request and known facts in the generated `prd.md` before asking questions.
 Follow the writing rules in step 1.1.

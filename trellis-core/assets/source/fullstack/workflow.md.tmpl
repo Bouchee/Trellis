@@ -178,6 +178,9 @@ Use the writing rules in step 1.1 for all new or revised Trellis records, from t
 
 ### Parent / Child Task Trees
 
+Use at most two levels. Never detach a task or create another root to evade this limit.
+Follow step 1.0 before creating or linking children.
+
 Use a parent task when one user request contains several independently verifiable deliverables. The parent task owns the source requirement set, the task map, cross-child acceptance criteria, and final integration review; it normally should not be the implementation target unless it also has direct work.
 
 Use child tasks for deliverables that can be planned, implemented, checked, and archived independently. Parent/child structure is not a dependency system: if one child must wait for another, write that ordering in the child `prd.md` / `implement.md` and keep each child's acceptance criteria testable.
@@ -195,6 +198,7 @@ For 1 and 2, do not ask about tasks or create one unless requested.
 Reassess scope changes. After refusal, skip Trellis this session until requested. Avoid broad changes. Offer a smaller step.
 Task creation does not authorize implementation. Get plan approval. Keep other safeguards.
 Read step 1.1 before drafting plans. Apply its writing rules to direct spec updates, handoffs, archives and journals.
+Before adding a child, follow step 1.0. Resolve parent conflicts before writing.
 [/workflow-state:no_task]
 
 <!-- Per-turn breadcrumb: shown when the active task record cannot be read. -->
@@ -223,6 +227,7 @@ Use step 1.4 for a ready plan. Await explicit implementation approval of its cur
 Multi-deliverable scope: consider a parent task plus independently verifiable child tasks; dependencies must be written in child artifacts, not implied by tree position.
 Sub-agent mode: curate `implement.jsonl` and `check.jsonl` as spec/research manifests before start.
 Apply the ASD-STE100 writing rules in step 1.1 to new or revised Trellis records. Include these rules in research briefs. Review changed planning text before start.
+Before adding a child, follow step 1.0. Resolve parent conflicts before writing.
 [/workflow-state:planning]
 
 <!-- Per-turn breadcrumb: shown throughout Phase 1 in inline mode.
@@ -239,6 +244,7 @@ Use step 1.4 for a ready plan. Await explicit implementation approval of its cur
 Multi-deliverable scope: consider a parent task plus independently verifiable child tasks; dependencies must be written in child artifacts, not implied by tree position.
 Inline mode: skip jsonl curation; Phase 2 reads artifacts/specs via `trellis-before-dev`.
 Apply the ASD-STE100 writing rules in step 1.1 to new or revised Trellis records. Include these rules in research briefs. Review changed planning text before start.
+Before adding a child, follow step 1.0. Resolve parent conflicts before writing.
 [/workflow-state:planning-inline]
 
 ### Phase 2: Execute
@@ -252,6 +258,8 @@ Apply the ASD-STE100 writing rules in step 1.1 to new or revised Trellis records
      therefore must cover every required step from implementation through
      commit, including Phase 3.3 spec update and Phase 3.4 commit. -->
 
+For a child, read the current parent PRD and relevant evidence. Stop affected writes if the source is unavailable or conflicts.
+
 In sub-agent mode, every dispatch prompt starts with `Active task: <task path from trellis task current>` before role-specific instructions. Codex uses `SubagentStart` with child-side context retrieval as a fallback.
 
 [workflow-state:in_progress]
@@ -262,6 +270,7 @@ Before dispatching implementation or checks, verify both manifests have curated 
 Dispatch prompt starts with `Active task: <task path from trellis task current>`. Read context: jsonl entries -> `prd.md` -> `design.md if present` -> `implement.md if present`.
 In each brief, name the task's entry point or artifact, input, expected result, and task evidence file. Tell each worker to load step 2.1 (implement) or 2.2 (check) with `trellis context --mode phase --step` and apply its evidence rules.
 Apply the writing rules in step 1.1 to all Trellis records through archive and journal entry. Include these rules in briefs for agents who write or review records.
+Before adding a child, follow step 1.0. Resolve parent conflicts before writing.
 [/workflow-state:in_progress]
 
 <!-- Per-turn breadcrumb: shown while status='in_progress' when
@@ -275,6 +284,7 @@ Do not dispatch implement/check sub-agents in inline mode.
 Read context: `prd.md` -> `design.md if present` -> `implement.md if present`, plus relevant spec/research loaded by skills.
 Resume at the first unfinished step. Use the task evidence file and steps 2.1–2.2 to identify any missing checks.
 Apply the writing rules in step 1.1 to all Trellis records through archive and journal entry.
+Before adding a child, follow step 1.0. Resolve parent conflicts before writing.
 [/workflow-state:in_progress-inline]
 
 ### Phase 3: Finish
@@ -349,6 +359,12 @@ Goal: classify the request, get task-creation consent when a task is needed, and
 
 #### 1.0 Create task `[required · once]`
 
+Before you create or link a child, read the proposed parent's current PRD, plan, and relevant results.
+Before writing, explain the applicable requirement, constraint, evidence, and gap to the user.
+Reuse existing results. Keep steps in the current plan. Add independent deliverables as siblings under the root.
+For exploratory work, state the question and when to stop. For a correction, cite the failure.
+If information is missing, retrieve it. If requirements conflict, stop writes and ask the user to resolve the conflict.
+
 Create the task directory only after task-creation consent. The command sets status to `planning`, writes `task.json`, creates a default `prd.md`, and auto-targets the new task when session identity is available:
 
 ```bash
@@ -359,11 +375,15 @@ trellis task create "<task title>" --description "<summary>" --slug <name>
 
 For task trees, create the parent task first and then create each child with `--parent <parent-dir>`. Do not start the parent just because children exist; start the child that owns the next independently verifiable deliverable.
 
+After creating or linking a child, record its path, goal, prerequisites, and progress once in the parent's `implement.md`.
+Read the latest plan before editing. Preserve other entries and report concurrent conflicts.
+Do not change the parent's requirements or design merely to register a child.
+
 After this command succeeds, the per-turn breadcrumb auto-switches to `[workflow-state:planning]`, telling the AI to stay in planning.
 
 Run only `create` here — do not also run `start`. `start` flips status to `in_progress`, which switches the breadcrumb to the implementation phase before planning artifacts are reviewed. Save `start` for step 1.4.
 
-Skip when `trellis task current --source` already points to a task.
+Skip creation when the requested task already exists. Check its parent plan for a missing entry before creating another task.
 
 #### 1.1 Requirement exploration `[required · repeatable]`
 
@@ -400,6 +420,12 @@ Update the existing header when the selection changes. Remove it when no method 
 Remove obsolete playbook entries from the context manifests.
 Read the installed skill and the playbook for the current step.
 If the playbooks are unavailable, record the decision in ordinary planning prose and follow the instructions here.
+
+Before you create or link a child, read the proposed parent's current PRD, plan, and relevant results.
+Before writing, explain the applicable requirement, constraint, evidence, and gap to the user.
+Reuse existing results. Keep steps in the current plan. Add independent deliverables as siblings under the root.
+For exploratory work, state the question and when to stop. For a correction, cite the failure.
+If information is missing, retrieve it. If requirements conflict, stop writes and ask the user to resolve the conflict.
 
 When considering a parent/child split:
 - Use a parent task when one request contains several independently verifiable deliverables.
@@ -589,6 +615,8 @@ The platform hook/plugin auto-handles:
 
 #### 2.2 Quality check `[required · repeatable]`
 
+For a child, read the current parent PRD and relevant evidence. Stop affected writes if the source is unavailable or conflicts. Check local results and overall acceptance separately.
+
 If the plan selects `feature` or `prototype -> feature`, verify the approved data model and acceptance criteria at the planned entry point.
 For that selection, apply the installed feature playbook when available. Include the selected constraints in any worker brief.
 For a prototype-only plan, continue with the usual checks below.
@@ -712,6 +740,11 @@ The AI drives a batched commit of this task's code changes so `/finish-work` can
 - The batched plan is one prompt; do not prompt per commit.
 
 #### 3.5 Wrap-up reminder
+
+When a child ends, update its progress in the parent plan. Check the original acceptance criteria against evidence.
+Report remaining gaps and recommend the next investigation, verification, delivery, or stop. Explain why.
+Record evidence in the parent validation notes only if it changes the overall conclusion.
+Completed children alone do not establish acceptance or release approval. Archive children before their parent.
 
 After the above, remind the user they can run `/finish-work` to wrap up (archive the task, record the session).
 
